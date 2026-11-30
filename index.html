@@ -84,14 +84,15 @@ const money=n=>Number(n).toLocaleString('en')+' '+t('qar');
 const $=s=>document.querySelector(s);
 const S={user:null,tab:'lessons',bind:'ok',courses:[],lessons:[],files:[],offers:[],cfg:{},reqs:[],announcements:[],meetings:[],quizzes:[],signup:false,msg:'',err:'',view:null,pay:null,busy:false};
 
-function deviceId(){let id;try{id=localStorage.getItem('did');if(!id){id='web-'+crypto.randomUUID();localStorage.setItem('did',id)}}catch(e){id='web-'+Math.random().toString(36).slice(2)}return id}
 
 async function boot(){
   if(!S.user){render();return}
   S.view=null;S.pay=null;
-  const r=await sb.rpc('bind_device',{p_device_id:deviceId(),p_device_name:'Web '+(navigator.platform||'')});
-  S.bind=r.error?'error':r.data;
-  if(S.bind==='ok'){await loadAll();const pr=await sb.from('profiles').select('phone').eq('id',S.user.id).single();S.wm=(pr.data&&pr.data.phone)||S.user.email||'student'}
+  // الويب ما بيشغّلش فيديو، فما بينادي bind_device (عشان ما ياخدش خانة من أجهزة الطالب)
+  const pr=await sb.from('profiles').select('phone,account_status').eq('id',S.user.id).single();
+  const st=pr.data&&pr.data.account_status;
+  S.bind=pr.error?'error':(st==='suspended'||st==='blocked')?'disabled':'ok';
+  if(S.bind==='ok'){await loadAll();S.wm=(pr.data&&pr.data.phone)||S.user.email||'student'}
   render();
 }
 async function loadAll(){
@@ -192,50 +193,18 @@ function quizView(){
 const wmCol=()=>S.cfg.wm_color||'#FF0000';
 const wmAlpha=()=>Math.min(1,Math.max(.1,parseFloat(S.cfg.wm_alpha||'.5')||.5));
 const errCard=(c,det)=>`<div class="card err">${esc(t(c)===c?t('e_generic'):t(c))}${det?`<div class="mut" dir="ltr" style="font-size:.75rem;margin-top:6px;word-break:break-all">${esc(det)}</div>`:''}</div>`;
-function ytHtml(id){
-  const o=encodeURIComponent(location.origin);
-  return `<div class="ytbox" id="ytbox"><div class="vid"><iframe id="ytp" sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"
-    src="https://www.youtube.com/embed/${encodeURIComponent(id)}?enablejsapi=1&controls=0&disablekb=1&fs=0&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&cc_load_policy=0&origin=${o}"></iframe>
-    <div class="ytshield" data-act="ytplay"></div>
-    <div id="wm" class="ytwm" style="top:12%;left:8%;color:${esc(wmCol())};opacity:${wmAlpha()}">${esc(S.wm||'')}</div></div>
-    <div class="ctl"><button class="btn sm" id="ytb" data-act="ytplay">▶</button><button class="btn ghost sm" data-act="ytback">−10</button><button class="btn ghost sm" data-act="ytfwd">+10</button>
-    <input id="yts" type="range" min="0" max="1000" value="0" style="margin:0;flex:1;min-width:80px"><span id="ytt" class="mut" style="font-size:.8rem">0:00</span>
-    <button class="btn ghost sm" id="ytr" data-act="ytspeed">1x</button><button class="btn ghost sm" id="ytm" data-act="ytmute">🔊</button><button class="btn ghost sm" data-act="ytfs">⛶</button></div></div>
-    <p class="mut center">${t('wm')}</p>`;
-}
-const vdoHtml=v=>`<div class="vid"><iframe src="https://player.vdocipher.com/v2/?otp=${encodeURIComponent(v.otp)}&playbackInfo=${encodeURIComponent(v.pi)}" allow="encrypted-media; fullscreen" allowfullscreen></iframe></div><p class="mut center">${t('wm')}</p>`;
 // رابط التطبيق على App Store لما يبقى موجود
 const APP_URL='';
 function playerView(){
   const v=S.view;let inner;
   if(v.result)return quizResultView();
   if(v.quiz)return quizView();
-  if(v.split){
-    const files=S.files.filter(f=>f.lesson_id===v.lid&&/\.pdf$/i.test(f.storage_path));
-    const sel=files.length>1?`<select id="spf" style="margin:0;width:auto;max-width:55%">${files.map(f=>`<option value="${esc(f.storage_path)}" ${f.storage_path===v.fpath?'selected':''}>${esc(pick(f,'title'))}</option>`).join('')}</select>`:'';
-    const media=v.loading?`<div class="card center mut">${t('loading')}</div>`:v.merror?errCard(v.merror):v.yt?ytHtml(v.yt):vdoHtml(v);
-    const pdf=v.perror?errCard('e_generic'):`<div id="pdfbox" class="pdfbox"><div class="center" style="color:#fff;padding:24px">${t('loading')}</div></div>`;
-    inner=`<div class="row" style="margin-bottom:8px"><button class="btn ghost sm" data-act="splitdir">${v.dir==='h'?t('stack'):t('side')}</button>${sel}</div>
-     <div class="split ${v.dir}"><div class="pane">${media}</div><div class="pane">${pdf}</div></div>`;
-  }
-  else if(v.novideo)inner=`<div class="card center">${t('appvid')}${APP_URL?`<div style="margin-top:10px"><a class="btn sm" href="${esc(APP_URL)}" target="_blank" rel="noopener">${t('getapp')}</a></div>`:''}</div>`;
+  if(v.novideo)inner=`<div class="card center">${t('appvid')}${APP_URL?`<div style="margin-top:10px"><a class="btn sm" href="${esc(APP_URL)}" target="_blank" rel="noopener">${t('getapp')}</a></div>`:''}</div>`;
   else if(v.error)inner=errCard(v.error,v.det);
   else if(v.loading)inner=`<div class="card center mut">${t('loading')}</div>`;
-  else if(v.yt)inner=ytHtml(v.yt);
   else if(v.pdf)inner=`<div id="pdfbox" class="pdfbox"><div class="center" style="color:#fff;padding:24px">${t('loading')}</div></div><p class="mut center">${t('wm')}</p>`;
-  else inner=vdoHtml(v);
+  else inner=errCard('e_generic');
   return `<button class="btn ghost sm" data-act="closeplayer">← ${t('back')}</button><div style="margin-top:10px">${inner}</div>`;
-}
-let wmT,ytP=null,ytTimer,ytDrag=false;
-function startWm(){clearInterval(wmT);wmT=setInterval(()=>{const e=$('#wm');if(!e){clearInterval(wmT);return}e.style.top=(6+Math.random()*78)+'%';e.style.left=(4+Math.random()*58)+'%'},4500)}
-const fmt=s=>{s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
-function loadYT(){return new Promise(res=>{if(window.YT&&YT.Player)return res();window.onYouTubeIframeAPIReady=res;const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.head.appendChild(s)})}
-async function startYt(){
-  await loadYT();if(!$('#ytp'))return;
-  ytP=new YT.Player('ytp',{events:{onStateChange:e=>{const b=$('#ytb');if(b)b.textContent=e.data===1?'⏸':'▶'}}});
-  clearInterval(ytTimer);
-  ytTimer=setInterval(()=>{const s=$('#yts');if(!ytP||!ytP.getCurrentTime||!s){return}const d=ytP.getDuration()||0,c=ytP.getCurrentTime()||0;
-    if(!ytDrag)s.value=d?Math.round(c/d*1000):0;const tt=$('#ytt');if(tt)tt.textContent=fmt(c)+' / '+fmt(d)},500);
 }
 function wmTile(){
   const x=s=>String(s).replace(/[&<>"']/g,'');
@@ -273,8 +242,7 @@ function render(){
      +`<footer><button class="btn danger sm" data-act="delete">${t('del')}</button></footer>`;
   }
   $('#app').innerHTML=head+body;
-  $('#app').className=(S.view&&S.view.split)?'wide':'';
-  if(S.view&&S.view.yt){startWm();startYt(S.view.yt)}
+  $('#app').className='';
   if(S.view&&S.view.pdfData)drawPdf();
 }
 
@@ -288,38 +256,8 @@ const A={
   closeplayer(){
     if((document.fullscreenElement||document.webkitFullscreenElement)&&(document.exitFullscreen||document.webkitExitFullscreen)){try{(document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(e){}}
     document.body.style.overflow='';
-    if(ytP&&ytP.destroy){try{ytP.destroy()}catch(e){}}ytP=null;clearInterval(ytTimer);S.view=null;render();
+    S.view=null;render();
   },
-  ytfs(){
-    const el=$('#ytbox');if(!el)return;
-    const isFs=document.fullscreenElement||document.webkitFullscreenElement||el.classList.contains('fs');
-    if(isFs){if(document.exitFullscreen)document.exitFullscreen();else if(document.webkitExitFullscreen)document.webkitExitFullscreen();el.classList.remove('fs');return}
-    const req=el.requestFullscreen||el.webkitRequestFullscreen;
-    if(req){try{const p=req.call(el);if(p&&p.catch)p.catch(()=>el.classList.add('fs'))}catch(e){el.classList.add('fs')}}else el.classList.add('fs');
-  },
-  async split(lid){
-    const l=S.lessons.find(x=>x.id===lid),f=S.files.find(x=>x.lesson_id===lid&&/\.pdf$/i.test(x.storage_path));
-    if(!l||!f)return;
-    const v=S.view={split:true,lid,dir:innerWidth>=800?'h':'v',fpath:f.storage_path,loading:true};render();
-    if(l.video_source==='youtube'&&l.youtube_id)v.yt=l.youtube_id;
-    else{
-      const {data,error}=await sb.functions.invoke('get-otp',{body:{lesson_id:lid,device_id:deviceId()}});
-      if(error){let code='e_generic';try{code=(await error.context.json()).error||code}catch(e){}v.merror=code}
-      else{v.otp=data.otp;v.pi=data.playbackInfo}
-    }
-    try{const u=await sb.storage.from('lesson-files').createSignedUrl(f.storage_path,300);const r=await fetch(u.data.signedUrl);v.pdfData=await r.arrayBuffer()}catch(e){v.perror=true}
-    if(S.view!==v)return;v.loading=false;render();
-  },
-  splitdir(){const v=S.view;if(!v||!v.split)return;v.dir=v.dir==='h'?'v':'h';const sp=$('.split');if(sp)sp.className='split '+v.dir;const b=$('[data-act="splitdir"]');if(b)b.textContent=v.dir==='h'?t('stack'):t('side')},
-  async splitfile(path){
-    const v=S.view;if(!v||!v.split)return;v.fpath=path;const box=$('#pdfbox');if(box)box.innerHTML=`<div class="center" style="color:#fff;padding:24px">${t('loading')}</div>`;
-    try{const u=await sb.storage.from('lesson-files').createSignedUrl(path,300);const r=await fetch(u.data.signedUrl);v.pdfData=await r.arrayBuffer();drawPdf()}catch(e){if(box)box.innerHTML=`<div class="card err">${t('e_generic')}</div>`}
-  },
-  ytplay(){if(!ytP)return;ytP.getPlayerState()===1?ytP.pauseVideo():ytP.playVideo()},
-  ytback(){if(ytP)ytP.seekTo(Math.max(0,ytP.getCurrentTime()-10),true)},
-  ytfwd(){if(ytP)ytP.seekTo(ytP.getCurrentTime()+10,true)},
-  ytspeed(){if(!ytP)return;const r=[1,1.25,1.5,2,0.75],n=r[(r.indexOf(ytP.getPlaybackRate())+1)%r.length];ytP.setPlaybackRate(n);$('#ytr').textContent=n+'x'},
-  ytmute(){if(!ytP)return;if(ytP.isMuted()){ytP.unMute();$('#ytm').textContent='🔊'}else{ytP.mute();$('#ytm').textContent='🔇'}},
   async redeem(){
     const v=($('#c_in').value||'').trim();if(!v)return;
     const r=await sb.rpc('redeem_code',{p_code:v});
@@ -368,9 +306,7 @@ const A={
   }
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;e.preventDefault();A[el.dataset.act]?.(el.dataset.v,el)});
-document.addEventListener('pointerdown',e=>{if(e.target.id==='yts')ytDrag=true});
-document.addEventListener('contextmenu',e=>{if(e.target.closest('.ytshield,.pdfbox'))e.preventDefault()});
-document.addEventListener('change',e=>{if(e.target.id==='spf')A.splitfile(e.target.value);if(e.target.id==='yts'){ytDrag=false;if(ytP&&ytP.getDuration)ytP.seekTo(ytP.getDuration()*e.target.value/1000,true)}});
+document.addEventListener('contextmenu',e=>{if(e.target.closest('.pdfbox'))e.preventDefault()});
 document.addEventListener('submit',async e=>{
   if(e.target.id==='quizf'){
     e.preventDefault();const answers={};new FormData(e.target).forEach((v,k)=>{if(k.startsWith('q_'))answers[k.slice(2)]=Number(v)});
