@@ -103,7 +103,7 @@ async function load(){
   const [r,p,d,c,l,o,st,cd,cf,an,mt,qz,lv]=await Promise.all([
     sb.from('payment_requests').select('*, student:profiles!user_id(full_name,email,phone)').order('created_at',{ascending:false}).limit(150),
     sb.from('profiles').select('id,full_name,email,phone,max_devices,is_active,is_admin,created_at').order('created_at',{ascending:false}),
-    sb.from('user_devices').select('user_id'),
+    sb.from('user_devices').select('id,user_id,device_name,role,state,state_reason,revoked_at,last_seen_at').order('last_seen_at',{ascending:false}),
     sb.from('courses').select('*').order('sort_order'),
     // Migration 002: youtube_id و vdocipher_video_id مش مسموح يتقروا من الجدول (select('*') = permission denied)
     sb.from('lessons').select('id,course_id,title_ar,title_en,duration_seconds,sort_order,is_published,status,publish_at,video_source,is_free_preview').order('sort_order'),
@@ -154,13 +154,15 @@ function payView(){
 function studentsView(){
   const q=S.q.trim().toLowerCase();
   const list=S.profs.filter(p=>!q||[p.full_name,p.email,p.phone].join(' ').toLowerCase().includes(q));
-  const dc=id=>S.devs.filter(d=>d.user_id===id).length;
+  const dc=id=>S.devs.filter(d=>d.user_id===id&&!d.revoked_at).length;
+  const ST={normal:['approved','طبيعي'],suspicious:['pending','مشبوه'],restricted:['rejected','مقيّد']};
+  const devs=id=>S.devs.filter(d=>d.user_id===id&&!d.revoked_at).map(d=>{const st=ST[d.state]||ST.normal;return `<div class="row" style="margin-top:4px"><span>${esc(d.device_name||'جهاز')} <span class="mut">(${d.role==='primary'?'أساسي':'احتياطي'})</span> <span class="pill ${st[0]}">${st[1]}</span>${d.state_reason?` <span class="mut" dir="ltr" style="font-size:.75rem">${esc(d.state_reason)}</span>`:''}</span>${d.state&&d.state!=='normal'?`<button class="btn ghost sm" data-a="resetstate" data-v="${d.id}">إرجاع لطبيعي</button>`:''}</div>`}).join('');
   return `<h2>الطلاب <span class="mut">(${S.profs.length})</span></h2>
   <input id="q" placeholder="بحث بالاسم أو الإيميل أو الموبايل" value="${esc(S.q)}">
   ${list.map(p=>`<div class="card"><div class="row"><div><div class="big">${esc(nm(p))}${p.is_admin?' <span class="pill approved">أدمن</span>':''}</div>
    <div class="mut"><bdi>${esc(p.phone||'')}</bdi> <bdi>${esc(p.email||'')}</bdi></div></div>
    <span class="pill ${p.is_active?'approved':'rejected'}">${p.is_active?'نشط':'موقوف'}</span></div>
-   <div class="mut" style="margin-top:6px">الأجهزة: ${dc(p.id)} من ${p.max_devices}</div>
+   <div class="mut" style="margin-top:6px">الأجهزة: ${dc(p.id)} من ${p.max_devices}</div>${devs(p.id)}
    <div class="acts"><button class="btn sm" data-a="grant" data-v="${p.id}">منح اشتراك</button>
    <button class="btn ghost sm" data-a="maxdev" data-v="${p.id}">عدد الأجهزة</button>
    <button class="btn ghost sm" data-a="resetdev" data-v="${p.id}">مسح الأجهزة</button>
@@ -267,6 +269,11 @@ const A={
   async maxdev(uid){
     const p=S.profs.find(x=>x.id===uid);const v=prompt('عدد الأجهزة المسموح:',p.max_devices);if(v===null)return;
     try{await ok(sb.rpc('admin_update_profile',{p_user_id:uid,p_max_devices:parseInt(v,10)}));await load();render();toast('تم الحفظ')}catch(e){toast(e.message)}
+  },
+  // Migration 003: الأدمن يرجّع حالة الجهاز normal (بيتسجّل في الأحداث والـ audit)
+  async resetstate(rowId){
+    const reason=prompt('سبب إرجاع الجهاز لطبيعي (اختياري):','');if(reason===null)return;
+    try{await ok(sb.rpc('admin_reset_device_state',{p_device_row:rowId,p_reason:reason||null}));await load();render();toast('رجع طبيعي')}catch(e){toast(e.message)}
   },
   async resetdev(uid){
     if(!confirm('مسح كل أجهزة الطالب؟ سيسجّل من جهازه من جديد.'))return;
