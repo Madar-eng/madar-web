@@ -115,7 +115,7 @@ async function load(){
     sb.from('meetings').select('*,course:courses(title_ar,title_en)').order('starts_at',{ascending:false}),
     sb.from('quizzes').select('*,course:courses(title_ar,title_en),lesson:lessons(title_ar,title_en),qn:quiz_questions(count)').order('created_at',{ascending:false}),
     sb.rpc('admin_lesson_videos')]);
-  S.reqs=r.data||[];S.profs=p.data||[];S.devs=d.data||[];S.courses=c.data||[];S.lessons=l.data||[];{const vids={};(lv.data||[]).forEach(v=>vids[v.id]=v);S.lessons.forEach(x=>{const v=vids[x.id];x.youtube_id=v?v.youtube_id:null;x.vdocipher_video_id=v?v.vdocipher_video_id:null})}S.offers=o.data||[];S.stats=st.data||null;S.codes=cd.data||[];S.announcements=an.data||[];S.meetings=mt.data||[];S.quizzes=qz.data||[];S.cfg={};(cf.data||[]).forEach(x=>S.cfg[x.key]=x.value);
+  S.reqs=r.data||[];S.profs=p.data||[];S.devs=d.data||[];S.courses=c.data||[];S.lessons=l.data||[];S.vidErr=!!lv.error;if(!lv.error){const vids={};(lv.data||[]).forEach(v=>vids[v.id]=v);S.lessons.forEach(x=>{const v=vids[x.id];x.youtube_id=v?v.youtube_id:null;x.vdocipher_video_id=v?v.vdocipher_video_id:null})}S.offers=o.data||[];S.stats=st.data||null;S.codes=cd.data||[];S.announcements=an.data||[];S.meetings=mt.data||[];S.quizzes=qz.data||[];S.cfg={};(cf.data||[]).forEach(x=>S.cfg[x.key]=x.value);
 }
 
 async function rmLessonFiles(lid){
@@ -124,6 +124,8 @@ async function rmLessonFiles(lid){
 }
 const KIND={pdf:'ملف PDF',exam:'امتحان',summary:'ملخص (NotebookLM)',audio:'ملف صوتي',image:'صورة',other:'آخر'};
 const ytId=s=>{const m=String(s).match(/(?:v=|youtu\.be\/|embed\/|shorts\/|live\/)([A-Za-z0-9_-]{11})/);return m?m[1]:(/^[A-Za-z0-9_-]{11}$/.test(String(s).trim())?String(s).trim():null)};
+// شروط YouTube III.F.3.1: ممنوع بيع مشاهدة فيديو YouTube مدمج
+const ytPaidOk=(v,free)=>v.src!=='youtube'||free||confirm('تحذير: YouTube للدروس المجانية ووقت التجربة بس.\nأي كورس مدفوع لازم يبقى على VdoCipher قبل أول طالب يدفع (شروط YouTube).\n\nتكمل وتحفظ الدرس ده على YouTube؟');
 const videoFields=v=>{if(v.src==='youtube'){const id=ytId(v.vid);if(!id)throw new Error('رابط يوتيوب غير صحيح');return{video_source:'youtube',youtube_id:id,vdocipher_video_id:null}}return{video_source:'vdocipher',youtube_id:null,vdocipher_video_id:v.vid.trim()}};
 const SRC=[['vdocipher','VdoCipher (محمي)'],['youtube','يوتيوب (غير مدرج)']];
 const nm=s=>s?.full_name||s?.email||'بدون اسم';
@@ -168,7 +170,7 @@ function studentsView(){
 }
 
 function contentView(){
-  return `<div class="row"><h2>المحتوى والأسعار</h2><div class="acts" style="margin:0"><button class="btn sm" data-a="addcourse">مادة جديدة</button><button class="btn sm" data-a="addlesson">درس جديد</button></div></div>
+  return (S.vidErr?`<div class="card err">تعذّر تحميل أكواد الفيديو (admin_lesson_videos). تعديل فيديو الدروس مقفول لحد ما يتحمّل، عشان ما تتمسحش الأكواد الحالية.</div>`:'')+`<div class="row"><h2>المحتوى والأسعار</h2><div class="acts" style="margin:0"><button class="btn sm" data-a="addcourse">مادة جديدة</button><button class="btn sm" data-a="addlesson">درس جديد</button></div></div>
   <div class="card row" style="align-items:center"><div><b>العلامة المائية</b><div class="mut">على الفيديو والـ PDF</div></div>
    <div class="acts" style="margin:0;align-items:center"><span style="display:inline-block;width:22px;height:22px;border-radius:50%;background:${esc(S.cfg.wm_color||'#FF0000')};opacity:${esc(S.cfg.wm_alpha||'0.5')}"></span>
    <bdi>${Math.round((parseFloat(S.cfg.wm_alpha||'0.5')||0.5)*100)}%</bdi><button class="btn ghost sm" data-a="wmset">تعديل</button></div></div>
@@ -331,7 +333,9 @@ const A={
   },
   editvideo(id){
     const l=S.lessons.find(x=>x.id===id);
+    if(S.vidErr)return toast('أكواد الفيديو ما اتحمّلتش — حدّث الصفحة الأول');
     formModal('فيديو الدرس',[{k:'src',l:'مصدر الفيديو',o:SRC},{k:'vid',l:'كود VdoCipher أو رابط يوتيوب',r:1,d:(l.video_source==='youtube'?l.youtube_id:l.vdocipher_video_id)||''}],'حفظ',async v=>{
+      if(!ytPaidOk(v,l.is_free_preview))return;
       await ok(sb.from('lessons').update(videoFields(v)).eq('id',id));await load();render();toast('تم التحديث');
     });
   },
@@ -404,6 +408,7 @@ const A={
     if(!S.courses.length)return toast('أضف مادة أولاً');
     formModal('درس جديد',[{k:'course',l:'المادة',o:S.courses.map(c=>[c.id,c.title_ar||c.title_en])},{k:'title_ar',l:'العنوان بالعربي',r:1},{k:'title_en',l:'العنوان بالإنجليزي',r:1},
      {k:'src',l:'مصدر الفيديو',o:SRC},{k:'vid',l:'كود VdoCipher أو رابط يوتيوب',r:1},{k:'secs',l:'المدة بالثواني (اختياري)',t:'number'},{k:'pub',l:'النشر',o:[['1','منشور'],['0','مخفي']]}],'إضافة',async v=>{
+      if(!ytPaidOk(v,false))return;
       const n=S.lessons.filter(l=>l.course_id===v.course).length+1;
       await ok(sb.from('lessons').insert({course_id:v.course,title_ar:v.title_ar,title_en:v.title_en,...videoFields(v),duration_seconds:v.secs?parseInt(v.secs,10):null,is_published:v.pub==='1',sort_order:n}));
       await load();render();toast('تمت إضافة الدرس بسعره الافتراضي');
