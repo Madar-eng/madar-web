@@ -100,20 +100,22 @@ async function boot(){
   render();
 }
 async function load(){
-  const [r,p,d,c,l,o,st,cd,cf,an,mt,qz]=await Promise.all([
+  const [r,p,d,c,l,o,st,cd,cf,an,mt,qz,lv]=await Promise.all([
     sb.from('payment_requests').select('*, student:profiles!user_id(full_name,email,phone)').order('created_at',{ascending:false}).limit(150),
     sb.from('profiles').select('id,full_name,email,phone,max_devices,is_active,is_admin,created_at').order('created_at',{ascending:false}),
     sb.from('user_devices').select('user_id'),
     sb.from('courses').select('*').order('sort_order'),
-    sb.from('lessons').select('*').order('sort_order'),
+    // Migration 002: youtube_id و vdocipher_video_id مش مسموح يتقروا من الجدول (select('*') = permission denied)
+    sb.from('lessons').select('id,course_id,title_ar,title_en,duration_seconds,sort_order,is_published,status,publish_at,video_source,is_free_preview').order('sort_order'),
     sb.from('offers').select('*').order('sort_order'),
     sb.rpc('admin_stats'),
     sb.from('activation_codes').select('*').order('created_at',{ascending:false}).limit(300),
     sb.from('app_settings').select('key,value'),
     sb.from('announcements').select('*,course:courses(title_ar,title_en)').order('created_at',{ascending:false}),
     sb.from('meetings').select('*,course:courses(title_ar,title_en)').order('starts_at',{ascending:false}),
-    sb.from('quizzes').select('*,course:courses(title_ar,title_en),lesson:lessons(title_ar,title_en),qn:quiz_questions(count)').order('created_at',{ascending:false})]);
-  S.reqs=r.data||[];S.profs=p.data||[];S.devs=d.data||[];S.courses=c.data||[];S.lessons=l.data||[];S.offers=o.data||[];S.stats=st.data||null;S.codes=cd.data||[];S.announcements=an.data||[];S.meetings=mt.data||[];S.quizzes=qz.data||[];S.cfg={};(cf.data||[]).forEach(x=>S.cfg[x.key]=x.value);
+    sb.from('quizzes').select('*,course:courses(title_ar,title_en),lesson:lessons(title_ar,title_en),qn:quiz_questions(count)').order('created_at',{ascending:false}),
+    sb.rpc('admin_lesson_videos')]);
+  S.reqs=r.data||[];S.profs=p.data||[];S.devs=d.data||[];S.courses=c.data||[];S.lessons=l.data||[];{const vids={};(lv.data||[]).forEach(v=>vids[v.id]=v);S.lessons.forEach(x=>{const v=vids[x.id];x.youtube_id=v?v.youtube_id:null;x.vdocipher_video_id=v?v.vdocipher_video_id:null})}S.offers=o.data||[];S.stats=st.data||null;S.codes=cd.data||[];S.announcements=an.data||[];S.meetings=mt.data||[];S.quizzes=qz.data||[];S.cfg={};(cf.data||[]).forEach(x=>S.cfg[x.key]=x.value);
 }
 
 async function rmLessonFiles(lid){

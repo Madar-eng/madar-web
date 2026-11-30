@@ -63,7 +63,7 @@ ar:{app:'مدار',tag:'كورسات هندسة',signin:'تسجيل الدخول
  e_generic:'حدث خطأ، حاول مرة أخرى.',e_file:'اختر صورة (JPG أو PNG) أو PDF بحجم أقل من 5 ميجا.',e_need:'أكمل البيانات المطلوبة.',
  device_limit:'تم الوصول للحد الأقصى من الأجهزة لحسابك. تواصل مع المدرّس لفك الربط.',disabled:'حسابك موقوف. تواصل مع المدرّس.',
  no_access:'هذا الدرس غير مفعّل لحسابك.',device_not_allowed:'هذا الجهاز غير مسجّل لحسابك. أعد تحميل الصفحة.',loading:'جارٍ التحميل…',
- wm:'عليه علامة مائية باسمك ورقمك. ممنوع التسجيل أو المشاركة.',lang:'English',open:'فتح',qz_pass:'ناجح',qz_fail:'لم تنجح بعد',qz_ok:'صحيح',qz_no:'خطأ',qz_yours:'إجابتك',qz_right:'الإجابة الصحيحة',both:'فيديو + PDF',side:'جنب بعض',stack:'فوق بعض',with_video:'مع الفيديو',split_h:'عرض أفقي',split_v:'عرض رأسي',code_q:'عندك كود تفعيل؟',code_ph:'اكتب الكود',code_btn:'تفعيل',code_ok:'تم التفعيل. تقدر تشوف دروسك الآن.',code_bad:'الكود غير صحيح أو مستخدم من قبل.',code_many:'محاولات كثيرة. حاول بعد ساعة.',k_pdf:'PDF',k_exam:'امتحان',k_summary:'ملخص',k_audio:'صوتي',k_image:'صورة',k_other:'ملف',check:'تحقق من بريدك لتأكيد الحساب ثم سجّل الدخول.',none:'غير متاح حالياً.'},
+ wm:'عليه علامة مائية باسمك ورقمك. ممنوع التسجيل أو المشاركة.',lang:'English',open:'فتح',qz_pass:'ناجح',qz_fail:'لم تنجح بعد',qz_ok:'صحيح',qz_no:'خطأ',qz_yours:'إجابتك',qz_right:'الإجابة الصحيحة',both:'فيديو + PDF',side:'جنب بعض',stack:'فوق بعض',with_video:'مع الفيديو',split_h:'عرض أفقي',split_v:'عرض رأسي',code_q:'عندك كود تفعيل؟',code_ph:'اكتب الكود',code_btn:'تفعيل',code_ok:'تم التفعيل. تقدر تشوف دروسك الآن.',code_bad:'الكود غير صحيح أو مستخدم من قبل.',code_many:'محاولات كثيرة. حاول بعد ساعة.',k_pdf:'PDF',k_exam:'امتحان',k_summary:'ملخص',k_audio:'صوتي',k_image:'صورة',k_other:'ملف',check:'تحقق من بريدك لتأكيد الحساب ثم سجّل الدخول.',none:'غير متاح حالياً.',appvid:'الفيديوهات متاحة في تطبيق مدار على الآيفون والآيباد.',getapp:'حمّل التطبيق'},
 en:{app:'Madar Eng',tag:'Engineering Courses',signin:'Sign in',signup:'Create account',email:'Email',pass:'Password',name:'Full name',phone:'Phone number',
  noacc:'No account? Create one',haveacc:'Have an account? Sign in',out:'Sign out',lessons:'My lessons',buy:'Subscribe',reqs:'My requests',learning:'Learning',announcements:'Announcements',meetings:'Live meetings',quizzes:'Quizzes',start:'Start quiz',no_learning:'No updates yet',
  nolessons:'No lessons are enabled for your account yet. Choose from the “Subscribe” tab.',back:'Back',min:'min',qar:'QAR',
@@ -74,7 +74,7 @@ en:{app:'Madar Eng',tag:'Engineering Courses',signin:'Sign in',signup:'Create ac
  e_generic:'Something went wrong. Try again.',e_file:'Choose an image (JPG or PNG) or a PDF under 5 MB.',e_need:'Please fill in the required fields.',
  device_limit:'Your account reached its device limit. Contact your tutor to reset.',disabled:'Your account is disabled. Contact your tutor.',
  no_access:'This lesson is not enabled for your account.',device_not_allowed:'This device is not registered for your account. Reload the page.',loading:'Loading…',
- wm:'It carries a watermark with your name and number. Recording or sharing is prohibited.',lang:'عربي',open:'Open',qz_pass:'Passed',qz_fail:'Not yet',qz_ok:'Correct',qz_no:'Wrong',qz_yours:'Your answer',qz_right:'Correct answer',both:'Video + PDF',side:'Side by side',stack:'Stacked',with_video:'With video',split_h:'Side by side',split_v:'Stacked',code_q:'Have an activation code?',code_ph:'Enter code',code_btn:'Activate',code_ok:'Activated. You can see your lessons now.',code_bad:'The code is invalid or already used.',code_many:'Too many attempts. Try again in an hour.',k_pdf:'PDF',k_exam:'Exam',k_summary:'Summary',k_audio:'Audio',k_image:'Image',k_other:'File',check:'Check your email to confirm your account, then sign in.',none:'Not available right now.'}
+ wm:'It carries a watermark with your name and number. Recording or sharing is prohibited.',lang:'عربي',open:'Open',qz_pass:'Passed',qz_fail:'Not yet',qz_ok:'Correct',qz_no:'Wrong',qz_yours:'Your answer',qz_right:'Correct answer',both:'Video + PDF',side:'Side by side',stack:'Stacked',with_video:'With video',split_h:'Side by side',split_v:'Stacked',code_q:'Have an activation code?',code_ph:'Enter code',code_btn:'Activate',code_ok:'Activated. You can see your lessons now.',code_bad:'The code is invalid or already used.',code_many:'Too many attempts. Try again in an hour.',k_pdf:'PDF',k_exam:'Exam',k_summary:'Summary',k_audio:'Audio',k_image:'Image',k_other:'File',check:'Check your email to confirm your account, then sign in.',none:'Not available right now.',appvid:'Videos are available in the Madar app on iPhone and iPad.',getapp:'Get the app'}
 };
 let lang='ar';try{lang=localStorage.getItem('lang')||'ar'}catch(e){}
 const t=k=>TX[lang][k]||k;
@@ -97,7 +97,7 @@ async function boot(){
 async function loadAll(){
   const [c,l,o,s,q,fl,an,mt,qz]=await Promise.all([
     sb.from('courses').select('id,code,title_en,title_ar,instructor,cover_url').order('sort_order'),
-    sb.from('lessons').select('id,course_id,title_en,title_ar,duration_seconds,video_source,youtube_id').order('sort_order'),
+    sb.from('lessons').select('id,course_id,title_en,title_ar,duration_seconds,video_source').order('sort_order'),
     sb.from('offers').select('*').eq('is_active',true).order('sort_order'),
     sb.from('app_settings').select('key,value'),
     sb.from('payment_requests').select('*').order('created_at',{ascending:false}),
@@ -128,7 +128,7 @@ function lessonsView(){
     if(!ls.length)return '';
     return `<div class="card">${c.cover_url?`<img src="${esc(c.cover_url)}" alt="" style="width:100%;max-height:180px;object-fit:cover;border-radius:10px;margin-bottom:8px">`:''}<b>${esc(pick(c,'title'))}</b><div class="mut">${esc([c.code,c.instructor].filter(Boolean).join(' • '))}</div>
     ${ls.map((l,i)=>`<div class="row" style="margin-top:10px"><span>${i+1}. ${esc(pick(l,'title'))}${l.duration_seconds?` <span class="mut">(${Math.round(l.duration_seconds/60)} ${t('min')})</span>`:''}</span>
-    <span style="display:flex;gap:6px">${S.files.some(f=>f.lesson_id===l.id&&/\.pdf$/i.test(f.storage_path))?`<button class="btn ghost sm" data-act="split" data-v="${l.id}">${t('both')}</button>`:''}<button class="btn sm" data-act="play" data-v="${l.id}">▶</button></span></div>
+    <span style="display:flex;gap:6px"><button class="btn sm" data-act="play" data-v="${l.id}">▶</button></span></div>
     ${S.files.filter(f=>f.lesson_id===l.id).map(f=>`<div class="row" style="margin-top:4px;padding-inline-start:16px"><span class="mut">${t('k_'+f.kind)}: ${esc(pick(f,'title'))}</span><span style="display:flex;gap:6px"><button class="btn ghost sm" data-act="openfile" data-v="${esc(f.storage_path)}">${t('open')}</button></span></div>`).join('')}`).join('')}</div>`;
   }).join('');
 }
@@ -204,6 +204,8 @@ function ytHtml(id){
     <p class="mut center">${t('wm')}</p>`;
 }
 const vdoHtml=v=>`<div class="vid"><iframe src="https://player.vdocipher.com/v2/?otp=${encodeURIComponent(v.otp)}&playbackInfo=${encodeURIComponent(v.pi)}" allow="encrypted-media; fullscreen" allowfullscreen></iframe></div><p class="mut center">${t('wm')}</p>`;
+// رابط التطبيق على App Store لما يبقى موجود
+const APP_URL='';
 function playerView(){
   const v=S.view;let inner;
   if(v.result)return quizResultView();
@@ -216,6 +218,7 @@ function playerView(){
     inner=`<div class="row" style="margin-bottom:8px"><button class="btn ghost sm" data-act="splitdir">${v.dir==='h'?t('stack'):t('side')}</button>${sel}</div>
      <div class="split ${v.dir}"><div class="pane">${media}</div><div class="pane">${pdf}</div></div>`;
   }
+  else if(v.novideo)inner=`<div class="card center">${t('appvid')}${APP_URL?`<div style="margin-top:10px"><a class="btn sm" href="${esc(APP_URL)}" target="_blank" rel="noopener">${t('getapp')}</a></div>`:''}</div>`;
   else if(v.error)inner=errCard(v.error,v.det);
   else if(v.loading)inner=`<div class="card center mut">${t('loading')}</div>`;
   else if(v.yt)inner=ytHtml(v.yt);
@@ -280,17 +283,8 @@ const A={
   toggle(){S.signup=!S.signup;S.err='';S.msg='';render()},
   async logout(){await sb.auth.signOut()},
   tab(v){S.tab=v;S.pay=null;S.err='';S.msg='';render()},
-  async play(id){
-    const l=S.lessons.find(x=>x.id===id);if(!l)return;
-    if(l.video_source==='youtube'&&l.youtube_id){S.view={yt:l.youtube_id};render();return}
-    S.view={loading:true};render();
-    const {data,error}=await sb.functions.invoke('get-otp',{body:{lesson_id:id,device_id:deviceId()}});
-    if(error){let code='e_generic',det=String(error.name||'');
-      try{const st=error.context.status,b=await error.context.text();det=st+' '+b.slice(0,160);try{code=JSON.parse(b).error||code}catch(e){}}catch(e){det+=' '+String(error.message||'').slice(0,120)}
-      S.view={error:code,det}}
-    else S.view={otp:data.otp,pi:data.playbackInfo};
-    render();
-  },
+  // قرار: الفيديو ما يشتغلش على الويب (مفيش حماية من تسجيل الشاشة في المتصفح). الفيديو في التطبيق بس.
+  play(id){S.view={novideo:true};render()},
   closeplayer(){
     if((document.fullscreenElement||document.webkitFullscreenElement)&&(document.exitFullscreen||document.webkitExitFullscreen)){try{(document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(e){}}
     document.body.style.overflow='';
