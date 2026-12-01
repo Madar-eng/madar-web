@@ -49,9 +49,9 @@ select{padding:8px;border:1px solid var(--line);border-radius:10px;background:va
 </head>
 <body>
 <main id="app"></main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/libphonenumber-js@1.13.17/bundle/libphonenumber-min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/libphonenumber-js@1.13.17/bundle/libphonenumber-min.js" integrity="sha384-ob3yZlvngUvZo92yf/0G+j6g2byYAXaJAn30CYtPMGRVB5Af/BrgGfw4YOQaJwp1" crossorigin="anonymous"></script>
 <script>
 const sb = supabase.createClient('https://dkuxxestxjmlplhodayi.supabase.co','sb_publishable_V06uZdHHbVbRrRei6jJ9XA_G-c7Eabm');
 const TX = {
@@ -354,7 +354,10 @@ document.addEventListener('submit',async e=>{
     const av=await sb.rpc('phone_available',{p_phone:ph});
     if(!av.error&&av.data&&av.data.available===false){S.busy=false;S.err=t(av.data.valid===false?'ph_bad':'ph_taken');return render()}
     res=await sb.auth.signUp({email,password:pw,options:{data:{full_name:nm,phone:ph}}});
-    if(res.error&&/database error/i.test(res.error.message||'')){S.busy=false;S.err=t('ph_taken');return render()}
+    if(res.error&&/database error/i.test(res.error.message||'')){
+      // خطأ قاعدة بيانات عام: "الرقم مسجل" بس لو phone_available أكّد كده، غير كده رسالة عامة
+      const av2=await sb.rpc('phone_available',{p_phone:ph});
+      S.busy=false;S.err=t(!av2.error&&av2.data&&av2.data.available===false?'ph_taken':'generic');return render()}
   }
   else res=await sb.auth.signInWithPassword({email,password:pw});
   S.busy=false;
