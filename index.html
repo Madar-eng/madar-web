@@ -92,8 +92,16 @@ async function boot(){
   const pr=await sb.from('profiles').select('phone,account_status').eq('id',S.user.id).single();
   const st=pr.data&&pr.data.account_status;
   S.bind=pr.error?'error':(st==='suspended'||st==='blocked')?'disabled':'ok';
-  if(S.bind==='ok'){await loadAll();S.wm=(pr.data&&pr.data.phone)||S.user.email||'student'}
+  if(S.bind==='ok'){await Promise.all([loadAll(),loadWm(pr.data&&pr.data.phone)])}
   render();
+}
+// العلامة المائية على الملفات: get_watermark_info('pdf') ← الاسم + الرقم كامل + كود الطالب (من غير الإيميل)
+async function loadWm(phone){
+  let r=await sb.rpc('get_watermark_info',{p_kind:'pdf'});
+  if(r.error)r=await sb.rpc('get_watermark_info');   // قبل 004
+  const d=r.data||{},f=String(d.fields||'name,phone,student_code').split(',').map(x=>x.trim()).filter(x=>x&&x!=='session_code'&&x!=='email');
+  const parts=f.map(k=>String(d[k]||'').trim()).filter(Boolean);
+  S.wm=parts.length?parts.join(' • '):(phone||'student');
 }
 async function loadAll(){
   const [c,l,o,s,q,fl,an,mt,qz]=await Promise.all([
@@ -191,7 +199,6 @@ function quizView(){
 }
 
 const wmCol=()=>S.cfg.wm_color||'#FF0000';
-const wmAlpha=()=>Math.min(1,Math.max(.1,parseFloat(S.cfg.wm_alpha||'.5')||.5));
 const errCard=(c,det)=>`<div class="card err">${esc(t(c)===c?t('e_generic'):t(c))}${det?`<div class="mut" dir="ltr" style="font-size:.75rem;margin-top:6px;word-break:break-all">${esc(det)}</div>`:''}</div>`;
 // رابط التطبيق على App Store لما يبقى موجود
 const APP_URL='';
@@ -206,10 +213,16 @@ function playerView(){
   else inner=errCard('e_generic');
   return `<button class="btn ghost sm" data-act="closeplayer">← ${t('back')}</button><div style="margin-top:10px">${inner}</div>`;
 }
-function wmTile(){
-  const x=s=>String(s).replace(/[&<>"']/g,'');
-  const svg=`<svg xmlns='http://www.w3.org/2000/svg' width='280' height='170'><text x='14' y='100' transform='rotate(-24 140 85)' fill='${wmCol()}' fill-opacity='${wmAlpha()}' font-size='17' font-weight='700' font-family='sans-serif'>${x(S.wm||'')}</text></svg>`;
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+// سطر فوق وسطر تحت في هامش كل صفحة (مرسومين جوه الصفحة نفسها)، خط صغير وشفافية 0.3، من غير ما يغطّوا المحتوى
+function wmMargins(c,dpr){
+  const g=c.getContext('2d'),fs=Math.round(10*dpr),pad=Math.round(6*dpr);
+  g.save();g.globalAlpha=0.3;g.fillStyle=wmCol();g.font=`600 ${fs}px sans-serif`;g.textAlign='center';g.direction='ltr';
+  let txt=String(S.wm||'');const max=c.width-pad*4;
+  while(txt.length>4&&g.measureText(txt).width>max)txt=txt.slice(0,-2);
+  if(txt!==String(S.wm||''))txt=txt.replace(/.$/,'…');
+  g.textBaseline='top';g.fillText(txt,c.width/2,pad);
+  g.textBaseline='bottom';g.fillText(txt,c.width/2,c.height-pad);
+  g.restore();
 }
 async function drawPdf(){
   const box=$('#pdfbox');if(!box||!S.view||!S.view.pdfData)return;
@@ -222,9 +235,8 @@ async function drawPdf(){
     for(let i=1;i<=doc.numPages;i++){
       const pg=await doc.getPage(i),sc=w/pg.getViewport({scale:1}).width,vp=pg.getViewport({scale:sc*dpr});
       const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
-      inn.appendChild(c);await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+      inn.appendChild(c);await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;wmMargins(c,dpr);
     }
-    const lay=document.createElement('div');lay.className='wmlay';lay.style.backgroundImage=wmTile();inn.appendChild(lay);
   }catch(e){box.innerHTML=`<div class="card err">${t('e_generic')}</div>`}
 }
 
