@@ -38,7 +38,7 @@ label{font-size:.9rem;color:var(--mut)}
 .msg{padding:10px;border-radius:10px;margin:8px 0;background:var(--card);border:1px solid var(--line)}
 .err{color:var(--bad)}.center{text-align:center}
 footer{margin-top:24px;text-align:center}
-.pdfbox{position:relative;background:#525659;border-radius:10px;padding:8px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.pdfbox canvas{display:block;width:100%;margin:0 auto 8px;background:#fff}.wmlay{position:absolute;inset:0;pointer-events:none}.ctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;direction:ltr}.pdfbox canvas{height:auto}.ytshield{position:absolute;inset:0;z-index:2;cursor:pointer;-webkit-touch-callout:none}.ytwm{z-index:3}.ytbox:fullscreen,.ytbox:-webkit-full-screen,.ytbox.fs{background:#000;display:flex;flex-direction:column;justify-content:center}.ytbox.fs{position:fixed;inset:0;z-index:60}.ytbox:fullscreen .vid,.ytbox:-webkit-full-screen .vid,.ytbox.fs .vid{padding-top:0;flex:1;border-radius:0}.ytbox:fullscreen .ctl,.ytbox:-webkit-full-screen .ctl,.ytbox.fs .ctl{padding:8px;margin:0;background:#000}.split{display:flex;gap:10px}.split.v{flex-direction:column}.split.h{flex-direction:row}.split .pane{flex:1;min-width:0}.split.h .pdfbox{max-height:82vh;overflow:auto}.split.v .pdfbox{max-height:75vh;overflow:auto}
+.pdfbox{position:relative;background:#525659;border-radius:10px;padding:8px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.pdfbox canvas{display:block;width:100%;margin:0 auto 8px;background:#fff}.ctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;direction:ltr}.pdfbox canvas{height:auto}.ytshield{position:absolute;inset:0;z-index:2;cursor:pointer;-webkit-touch-callout:none}.ytwm{z-index:3}.ytbox:fullscreen,.ytbox:-webkit-full-screen,.ytbox.fs{background:#000;display:flex;flex-direction:column;justify-content:center}.ytbox.fs{position:fixed;inset:0;z-index:60}.ytbox:fullscreen .vid,.ytbox:-webkit-full-screen .vid,.ytbox.fs .vid{padding-top:0;flex:1;border-radius:0}.ytbox:fullscreen .ctl,.ytbox:-webkit-full-screen .ctl,.ytbox.fs .ctl{padding:8px;margin:0;background:#000}.split{display:flex;gap:10px}.split.v{flex-direction:column}.split.h{flex-direction:row}.split .pane{flex:1;min-width:0}.split.h .pdfbox{max-height:82vh;overflow:auto}.split.v .pdfbox{max-height:75vh;overflow:auto}
 main.wide{max-width:1200px}
 select{padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);font:inherit}.split.v>.pane:first-child{max-width:560px;width:100%;margin-inline:auto}.split{display:flex;gap:10px}.split>div{min-width:0}.split.h{flex-direction:row;align-items:flex-start}.split.h>div{flex:1}.split.v{flex-direction:column}.split .pdfbox{max-height:78vh;overflow:auto}
 .ytsh{position:absolute;inset:0;z-index:3;display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -94,8 +94,16 @@ async function boot(){
   const pr=await sb.from('profiles').select('phone,account_status').eq('id',S.user.id).single();
   const st=pr.data&&pr.data.account_status;
   S.bind=pr.error?'error':(st==='suspended'||st==='blocked')?'disabled':'ok';
-  if(S.bind==='ok'){await loadAll();S.wm=(pr.data&&pr.data.phone)||S.user.email||'student'}
+  if(S.bind==='ok'){await Promise.all([loadAll(),loadWm(pr.data&&pr.data.phone)])}
   render();
+}
+// العلامة المائية على الملفات: get_watermark_info('pdf') ← الاسم + الرقم كامل + كود الطالب (من غير الإيميل)
+async function loadWm(phone){
+  let r=await sb.rpc('get_watermark_info',{p_kind:'pdf'});
+  if(r.error)r=await sb.rpc('get_watermark_info');   // قبل 004
+  const d=r.data||{},f=String(d.fields||'name,phone,student_code').split(',').map(x=>x.trim()).filter(x=>x&&x!=='session_code'&&x!=='email');
+  const parts=f.map(k=>String(d[k]||'').trim()).filter(Boolean);
+  S.wm=parts.length?parts.join(' • '):(phone||'student');
 }
 async function loadAll(){
   const [c,l,o,s,q,fl,an,mt,qz]=await Promise.all([
@@ -215,7 +223,6 @@ function quizView(){
 }
 
 const wmCol=()=>S.cfg.wm_color||'#FF0000';
-const wmAlpha=()=>Math.min(1,Math.max(.1,parseFloat(S.cfg.wm_alpha||'.5')||.5));
 const errCard=(c,det)=>`<div class="card err">${esc(t(c)===c?t('e_generic'):t(c))}${det?`<div class="mut" dir="ltr" style="font-size:.75rem;margin-top:6px;word-break:break-all">${esc(det)}</div>`:''}</div>`;
 // رابط التطبيق على App Store لما يبقى موجود
 const APP_URL='';
@@ -230,10 +237,16 @@ function playerView(){
   else inner=errCard('e_generic');
   return `<button class="btn ghost sm" data-act="closeplayer">← ${t('back')}</button><div style="margin-top:10px">${inner}</div>`;
 }
-function wmTile(){
-  const x=s=>String(s).replace(/[&<>"']/g,'');
-  const svg=`<svg xmlns='http://www.w3.org/2000/svg' width='280' height='170'><text x='14' y='100' transform='rotate(-24 140 85)' fill='${wmCol()}' fill-opacity='${wmAlpha()}' font-size='17' font-weight='700' font-family='sans-serif'>${x(S.wm||'')}</text></svg>`;
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+// سطر فوق وسطر تحت في هامش كل صفحة (مرسومين جوه الصفحة نفسها)، خط صغير وشفافية 0.3، من غير ما يغطّوا المحتوى
+function wmMargins(c,dpr){
+  const g=c.getContext('2d'),fs=Math.round(10*dpr),pad=Math.round(6*dpr);
+  g.save();g.globalAlpha=0.3;g.fillStyle=wmCol();g.font=`600 ${fs}px sans-serif`;g.textAlign='center';g.direction='ltr';
+  let txt=String(S.wm||'');const max=c.width-pad*4;
+  while(txt.length>4&&g.measureText(txt).width>max)txt=txt.slice(0,-2);
+  if(txt!==String(S.wm||''))txt=txt.replace(/.$/,'…');
+  g.textBaseline='top';g.fillText(txt,c.width/2,pad);
+  g.textBaseline='bottom';g.fillText(txt,c.width/2,c.height-pad);
+  g.restore();
 }
 async function drawPdf(){
   const box=$('#pdfbox');if(!box||!S.view||!S.view.pdfData)return;
@@ -246,9 +259,8 @@ async function drawPdf(){
     for(let i=1;i<=doc.numPages;i++){
       const pg=await doc.getPage(i),sc=w/pg.getViewport({scale:1}).width,vp=pg.getViewport({scale:sc*dpr});
       const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
-      inn.appendChild(c);await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+      inn.appendChild(c);await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;wmMargins(c,dpr);
     }
-    const lay=document.createElement('div');lay.className='wmlay';lay.style.backgroundImage=wmTile();inn.appendChild(lay);
   }catch(e){box.innerHTML=`<div class="card err">${t('e_generic')}</div>`}
 }
 
