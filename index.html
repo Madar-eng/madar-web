@@ -21,6 +21,7 @@ h1{font-size:1.25rem;margin:0}h2{font-size:1.05rem;margin:18px 0 8px}
 .btn.ghost{background:transparent;color:var(--pri);border:1px solid var(--line)}
 .btn.sm{padding:6px 12px;font-size:.9rem}.btn:disabled{opacity:.5}
 .btn.danger{background:transparent;color:var(--bad);border:1px solid var(--line)}
+.phrow{display:flex;gap:6px;align-items:flex-start}.phrow select{flex:0 0 auto;max-width:46%;padding:11px 6px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);font:inherit;margin:4px 0 10px}.phrow input{flex:1;min-width:0}.phnote{display:block;margin:-6px 0 10px;font-size:.82rem}
 input{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);font:inherit;margin:4px 0 10px}
 label{font-size:.9rem;color:var(--mut)}
 .tabs{display:flex;gap:6px;margin-bottom:12px}
@@ -50,10 +51,11 @@ select{padding:8px;border:1px solid var(--line);border-radius:10px;background:va
 <main id="app"></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/libphonenumber-js@1.13.17/bundle/libphonenumber-min.js"></script>
 <script>
 const sb = supabase.createClient('https://dkuxxestxjmlplhodayi.supabase.co','sb_publishable_V06uZdHHbVbRrRei6jJ9XA_G-c7Eabm');
 const TX = {
-ar:{app:'مدار',tag:'كورسات هندسة',signin:'تسجيل الدخول',signup:'إنشاء حساب',email:'البريد الإلكتروني',pass:'كلمة المرور',name:'الاسم الكامل',phone:'رقم الموبايل',
+ar:{app:'مدار',tag:'كورسات هندسة',signin:'تسجيل الدخول',signup:'إنشاء حساب',email:'البريد الإلكتروني',pass:'كلمة المرور',name:'الاسم الكامل',phone:'رقم الموبايل',ph_note:'الرقم ده هيظهر على الفيديوهات والملفات كعلامة مائية.',ph_need:'اكتب رقم التليفون',ph_bad:'الرقم ده مش صحيح للدولة المختارة',ph_taken:'الرقم ده مسجل بحساب تاني',country:'الدولة',
  noacc:'ليس لديك حساب؟ أنشئ حساباً',haveacc:'لديك حساب؟ سجّل الدخول',out:'خروج',lessons:'دروسي',buy:'الاشتراك',reqs:'طلباتي',learning:'التعلّم',announcements:'الإعلانات',meetings:'اللقاءات',quizzes:'الاختبارات',start:'ابدأ الاختبار',no_learning:'لا توجد تحديثات حالياً',
  nolessons:'لا توجد دروس مفعّلة لحسابك بعد. اختر من تبويب «الاشتراك».',back:'رجوع',min:'دقيقة',qar:'ريال',
  monthly:'اشتراك شهري',course:'مادة كاملة',lesson:'درس واحد',pay:'ادفع الآن',alias:'حوّل عبر فوري إلى الاسم:',copy:'نسخ',copied:'تم النسخ',
@@ -64,7 +66,7 @@ ar:{app:'مدار',tag:'كورسات هندسة',signin:'تسجيل الدخول
  device_limit:'تم الوصول للحد الأقصى من الأجهزة لحسابك. تواصل مع المدرّس لفك الربط.',disabled:'حسابك موقوف. تواصل مع المدرّس.',
  no_access:'هذا الدرس غير مفعّل لحسابك.',device_not_allowed:'هذا الجهاز غير مسجّل لحسابك. أعد تحميل الصفحة.',loading:'جارٍ التحميل…',
  wm:'عليه علامة مائية باسمك ورقمك. ممنوع التسجيل أو المشاركة.',lang:'English',open:'فتح',qz_pass:'ناجح',qz_fail:'لم تنجح بعد',qz_ok:'صحيح',qz_no:'خطأ',qz_yours:'إجابتك',qz_right:'الإجابة الصحيحة',both:'فيديو + PDF',side:'جنب بعض',stack:'فوق بعض',with_video:'مع الفيديو',split_h:'عرض أفقي',split_v:'عرض رأسي',code_q:'عندك كود تفعيل؟',code_ph:'اكتب الكود',code_btn:'تفعيل',code_ok:'تم التفعيل. تقدر تشوف دروسك الآن.',code_bad:'الكود غير صحيح أو مستخدم من قبل.',code_many:'محاولات كثيرة. حاول بعد ساعة.',k_pdf:'PDF',k_exam:'امتحان',k_summary:'ملخص',k_audio:'صوتي',k_image:'صورة',k_other:'ملف',check:'تحقق من بريدك لتأكيد الحساب ثم سجّل الدخول.',none:'غير متاح حالياً.',appvid:'الفيديوهات متاحة في تطبيق مدار على الآيفون والآيباد.',getapp:'حمّل التطبيق'},
-en:{app:'Madar Eng',tag:'Engineering Courses',signin:'Sign in',signup:'Create account',email:'Email',pass:'Password',name:'Full name',phone:'Phone number',
+en:{app:'Madar Eng',tag:'Engineering Courses',signin:'Sign in',signup:'Create account',email:'Email',pass:'Password',name:'Full name',phone:'Phone number',ph_note:'This number will appear on videos and files as a watermark.',ph_need:'Enter your phone number',ph_bad:'This number is not valid for the selected country',ph_taken:'This number is already used by another account',country:'Country',
  noacc:'No account? Create one',haveacc:'Have an account? Sign in',out:'Sign out',lessons:'My lessons',buy:'Subscribe',reqs:'My requests',learning:'Learning',announcements:'Announcements',meetings:'Live meetings',quizzes:'Quizzes',start:'Start quiz',no_learning:'No updates yet',
  nolessons:'No lessons are enabled for your account yet. Choose from the “Subscribe” tab.',back:'Back',min:'min',qar:'QAR',
  monthly:'Monthly access',course:'Full course',lesson:'Single lesson',pay:'Pay now',alias:'Transfer via Fawran to the name:',copy:'Copy',copied:'Copied',
@@ -110,11 +112,33 @@ async function loadAll(){
   S.cfg={};(s.data||[]).forEach(x=>S.cfg[x.key]=x.value);
 }
 
+// الدول: الكود من libphonenumber والاسم من المتصفح (Intl.DisplayNames). قطر الافتراضي.
+function countryOpts(sel){
+  const L=window.libphonenumber;
+  let dn=null;try{dn=new Intl.DisplayNames([lang],{type:'region'})}catch(e){}
+  const list=L?L.getCountries():['QA'];
+  const items=list.map(c=>{let cc='';try{cc=L?L.getCountryCallingCode(c):'974'}catch(e){}
+    return {c,cc,n:(dn&&dn.of(c))||c}}).filter(x=>x.cc).sort((a,b)=>a.n.localeCompare(b.n,lang));
+  return items.map(x=>`<option value="${x.c}"${x.c===sel?' selected':''}>${esc(x.n)} +${x.cc}</option>`).join('');
+}
+// يرجّع الرقم بصيغة E.164 (+97455123456) لو صحيح، أو null
+function toE164(raw,country){
+  let v=String(raw||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[^\d+]/g,'');
+  if(!v)return null;
+  if(v.startsWith('00'))v='+'+v.slice(2);
+  const L=window.libphonenumber;
+  if(L){try{const p=v.startsWith('+')?L.parsePhoneNumber(v):L.parsePhoneNumber(v,country);return p&&p.isValid()?p.number:null}catch(e){return null}}
+  // المكتبة ما اتحمّلتش: فحص بسيط، والسيرفر بيفحص تاني
+  if(!v.startsWith('+'))v=(country==='QA'&&/^\d{8}$/.test(v))?'+974'+v:null;
+  return v&&/^\+[1-9]\d{7,14}$/.test(v)?v:null;
+}
+
 function authView(){
   return `<div class="center"><h1 style="font-size:2rem">${t('app')}</h1><p class="mut">${t('tag')}</p></div>
   <div class="card"><form id="af">
-  ${S.signup?`<label>${t('name')}</label><input id="a_n" autocomplete="name" required>
-  <label>${t('phone')}</label><input id="a_p" type="tel" autocomplete="tel" required>`:''}
+  ${S.signup?`<label>${t('name')}</label><input id="a_n" autocomplete="name" value="${esc(S.nm||'')}" required>
+  <label>${t('phone')}</label><div class="phrow" dir="ltr"><select id="a_c" aria-label="${t('country')}">${countryOpts(S.phC||'QA')}</select><input id="a_p" type="tel" dir="ltr" inputmode="tel" autocomplete="tel-national" value="${esc(S.phV||'')}" required></div>
+  <small class="mut phnote">${t('ph_note')}</small>`:''}
   <label>${t('email')}</label><input id="a_e" type="email" autocomplete="email" value="${esc(S.email||'')}" required>
   <label>${t('pass')}</label><input id="a_w" type="password" autocomplete="${S.signup?'new-password':'current-password'}" minlength="6" required>
   ${S.err?`<div class="err">${esc(S.err)}</div>`:''}${S.msg?`<div class="msg">${esc(S.msg)}</div>`:''}
@@ -316,10 +340,22 @@ document.addEventListener('submit',async e=>{
   }
   if(e.target.id!=='af')return;e.preventDefault();
   const email=$('#a_e').value.trim(),pw=$('#a_w').value;
-  const nm=S.signup?$('#a_n').value.trim():'',ph=S.signup?$('#a_p').value.trim():'';
+  const nm=S.signup?$('#a_n').value.trim():'';
+  let ph='';
+  if(S.signup){
+    S.phC=$('#a_c').value;S.phV=$('#a_p').value;S.nm=nm;S.email=email;
+    ph=toE164(S.phV,S.phC);
+    if(!ph){S.err=t(S.phV.trim()?'ph_bad':'ph_need');S.msg='';return render()}
+  }
   S.email=email;S.err='';S.msg='';S.busy=true;render();
   let res;
-  if(S.signup)res=await sb.auth.signUp({email,password:pw,options:{data:{full_name:nm,phone:ph}}});
+  if(S.signup){
+    // رقم واحد لكل حساب: نسأل قبل signUp (الرقم المكرر بيخلّي Supabase يرجّع خطأ عام)
+    const av=await sb.rpc('phone_available',{p_phone:ph});
+    if(!av.error&&av.data&&av.data.available===false){S.busy=false;S.err=t(av.data.valid===false?'ph_bad':'ph_taken');return render()}
+    res=await sb.auth.signUp({email,password:pw,options:{data:{full_name:nm,phone:ph}}});
+    if(res.error&&/database error/i.test(res.error.message||'')){S.busy=false;S.err=t('ph_taken');return render()}
+  }
   else res=await sb.auth.signInWithPassword({email,password:pw});
   S.busy=false;
   if(res.error){S.err=res.error.message;return render()}
