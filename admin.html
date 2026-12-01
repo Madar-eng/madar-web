@@ -78,7 +78,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const money=n=>Number(n).toLocaleString('en')+' ر.ق';
 const dt=x=>new Date(x).toLocaleString('ar-QA',{dateStyle:'medium',timeStyle:'short'});
 const ok=async p=>{const r=await p;if(r.error)throw r.error;return r.data};
-const S={user:null,admin:null,tab:'home',stats:null,codes:[],cfg:{},filter:'pending',q:'',err:'',busy:false,reqs:[],profs:[],devs:[],courses:[],lessons:[],offers:[],announcements:[],meetings:[],quizzes:[]};
+const S={user:null,admin:null,tab:'home',stats:null,codes:[],cfg:{},filter:'pending',q:'',err:'',busy:false,reqs:[],profs:[],devs:[],courses:[],lessons:[],offers:[],announcements:[],meetings:[],quizzes:[],reopens:[],risks:[],freezes:[],riskErr:false};
 
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)}
 function openModal(h){$('#modal').innerHTML=`<div class="sheet">${h}</div>`;$('#modal').classList.add('on')}
@@ -102,7 +102,7 @@ async function boot(){
 async function load(){
   const [r,p,d,c,l,o,st,cd,cf,an,mt,qz,lv]=await Promise.all([
     sb.from('payment_requests').select('*, student:profiles!user_id(full_name,email,phone)').order('created_at',{ascending:false}).limit(150),
-    sb.from('profiles').select('id,full_name,email,phone,max_devices,is_active,is_admin,created_at').order('created_at',{ascending:false}),
+    sb.from('profiles').select('id,full_name,email,phone,max_devices,is_active,account_status,is_admin,created_at').order('created_at',{ascending:false}),
     sb.from('user_devices').select('id,user_id,device_name,role,state,state_reason,revoked_at,last_seen_at').order('last_seen_at',{ascending:false}),
     sb.from('courses').select('*').order('sort_order'),
     // Migration 002: youtube_id و vdocipher_video_id مش مسموح يتقروا من الجدول (select('*') = permission denied)
@@ -115,6 +115,12 @@ async function load(){
     sb.from('meetings').select('*,course:courses(title_ar,title_en)').order('starts_at',{ascending:false}),
     sb.from('quizzes').select('*,course:courses(title_ar,title_en),lesson:lessons(title_ar,title_en),qn:quiz_questions(count)').order('created_at',{ascending:false}),
     sb.rpc('admin_lesson_videos')]);
+  // Batch A: طلبات إعادة الفتح، المخاطر، التجميدات الجارية والجاية
+  const [ro,rk,fz]=await Promise.all([
+    sb.from('reopen_requests').select('*, student:profiles!user_id(full_name,email,phone), lesson:lessons(title_ar,title_en)').eq('status','pending').order('created_at'),
+    sb.rpc('admin_risk_overview',{p_min:1}),
+    sb.from('enrollment_freezes').select('*').gt('ends_at',new Date().toISOString()).order('starts_at')]);
+  S.reopens=ro.data||[];S.risks=rk.data||[];S.riskErr=!!rk.error;S.freezes=fz.data||[];
   S.reqs=r.data||[];S.profs=p.data||[];S.devs=d.data||[];S.courses=c.data||[];S.lessons=l.data||[];S.vidErr=!!lv.error;if(!lv.error){const vids={};(lv.data||[]).forEach(v=>vids[v.id]=v);S.lessons.forEach(x=>{const v=vids[x.id];x.youtube_id=v?v.youtube_id:null;x.vdocipher_video_id=v?v.vdocipher_video_id:null})}S.offers=o.data||[];S.stats=st.data||null;S.codes=cd.data||[];S.announcements=an.data||[];S.meetings=mt.data||[];S.quizzes=qz.data||[];S.cfg={};(cf.data||[]).forEach(x=>S.cfg[x.key]=x.value);
 }
 
@@ -129,6 +135,13 @@ const ytPaidOk=(v,free)=>v.src!=='youtube'||free||confirm('تحذير: YouTube �
 const videoFields=v=>{if(v.src==='youtube'){const id=ytId(v.vid);if(!id)throw new Error('رابط يوتيوب غير صحيح');return{video_source:'youtube',youtube_id:id,vdocipher_video_id:null}}return{video_source:'vdocipher',youtube_id:null,vdocipher_video_id:v.vid.trim()}};
 const SRC=[['vdocipher','VdoCipher (محمي)'],['youtube','يوتيوب (غير مدرج)']];
 const nm=s=>s?.full_name||s?.email||'بدون اسم';
+// حالات الحساب (admin_set_account_status بيقفل المشاهدة فورًا لأي حالة غير نشطة)
+const AST={active:['approved','نشط'],suspended:['rejected','موقوف'],frozen:['pending','مجمّد'],expired:['pending','منتهي'],blocked:['rejected','محظور']};
+const ast=p=>AST[p.account_status||(p.is_active?'active':'suspended')]||AST.active;
+const RL={normal:['approved','عادي'],suspicious:['pending','مشبوه'],high:['rejected','عالي'],critical:['rejected','حرج']};
+const crs=id=>{if(!id)return 'كل المواد';const c=S.courses.find(x=>x.id===id);return c?(c.title_ar||c.title_en):'مادة'};
+const day=x=>new Date(x).toLocaleDateString('ar-QA',{dateStyle:'medium'});
+const fzList=uid=>S.freezes.filter(f=>f.user_id===uid).map(f=>`<div class="mut" style="margin-top:4px">❄︎ تجميد ${esc(crs(f.course_id))}: <bdi>${day(f.starts_at)}</bdi> ← <bdi>${day(f.ends_at)}</bdi>${f.reason?' · '+esc(f.reason):''}</div>`).join('');
 const ot=r=>(S.offers.find(o=>o.id===r.offer_id)?.title_ar)||r.offer_title||'';
 function loginView(){
   return `<div class="login"><div class="brand" style="color:var(--ink)"><div class="logo"></div><div><b>مدار</b><span class="mut">لوحة التحكم</span></div></div>
@@ -162,13 +175,35 @@ function studentsView(){
   return `<h2>الطلاب <span class="mut">(${S.profs.length})</span></h2>
   <input id="q" placeholder="بحث بالاسم أو الإيميل أو الموبايل" value="${esc(S.q)}">
   ${list.map(p=>`<div class="card"><div class="row"><div><div class="big">${esc(nm(p))}${p.is_admin?' <span class="pill approved">أدمن</span>':''}</div>
-   <div class="mut"><bdi>${esc(p.phone||'')}</bdi> <bdi>${esc(p.email||'')}</bdi></div></div>
-   <span class="pill ${p.is_active?'approved':'rejected'}">${p.is_active?'نشط':'موقوف'}</span></div>
-   <div class="mut" style="margin-top:6px">الأجهزة: ${dc(p.id)} من ${p.max_devices}</div>${devs(p.id)}
+   <div class="mut"><bdi dir="ltr">${esc(p.phone||'')}</bdi> <bdi>${esc(p.email||'')}</bdi></div></div>
+   <span class="pill ${ast(p)[0]}">${ast(p)[1]}</span></div>${fzList(p.id)}
+   <div class="mut" style="margin-top:6px">الأجهزة: ${dc(p.id)} من ${p.max_devices??'الافتراضي (السياسة)'}</div>${devs(p.id)}
    <div class="acts"><button class="btn sm" data-a="grant" data-v="${p.id}">منح اشتراك</button>
    <button class="btn ghost sm" data-a="maxdev" data-v="${p.id}">عدد الأجهزة</button>
    <button class="btn ghost sm" data-a="resetdev" data-v="${p.id}">مسح الأجهزة</button>
-   <button class="btn bad sm" data-a="active" data-v="${p.id}">${p.is_active?'إيقاف':'تفعيل'}</button></div></div>`).join('')||'<div class="card mut">لا يوجد طلاب.</div>'}`;
+   <button class="btn ghost sm" data-a="overview" data-v="${p.id}">ملف الطالب</button>
+   <button class="btn ghost sm" data-a="freeze" data-v="${p.id}">تجميد</button>
+   <button class="btn bad sm" data-a="status" data-v="${p.id}">حالة الحساب</button></div></div>`).join('')||'<div class="card mut">لا يوجد طلاب.</div>'}`;
+}
+
+function reopenView(){
+  return `<h2>طلبات إعادة الفتح <span class="mut">(${S.reopens.length})</span></h2>
+  <div class="mut" style="margin:-6px 0 12px">طالب وصل لحد المشاهدة أو انتهت مدة الدرس. القبول بيدّي جلسات زيادة لمدة 7 أيام.</div>
+  ${S.reopens.map(r=>`<div class="card"><div class="row"><div><div class="big">${esc(nm(r.student))}</div>
+   <div class="mut"><bdi dir="ltr">${esc(r.student?.phone||'')}</bdi> · ${dt(r.created_at)}</div></div></div>
+   <div style="margin-top:6px">الدرس: <b>${esc(r.lesson?.title_ar||r.lesson?.title_en||'')}</b></div>
+   ${r.reason?`<div class="mut">السبب: <bdi dir="ltr">${esc(r.reason)}</bdi></div>`:''}
+   <div class="acts"><button class="btn sm" data-a="reopenok" data-v="${r.id}">قبول</button><button class="btn bad sm" data-a="reopenno" data-v="${r.id}">رفض</button></div></div>`).join('')||'<div class="card mut">مفيش طلبات.</div>'}`;
+}
+
+function riskView(){
+  if(S.riskErr)return `<h2>المخاطر</h2><div class="card err">تعذّر تحميل المخاطر (admin_risk_overview).</div>`;
+  return `<h2>المخاطر <span class="mut">(${S.risks.length})</span></h2>
+  <div class="mut" style="margin:-6px 0 12px">0–30 عادي، 31–60 مشبوه، 61–80 عالي، 81–100 حرج. القرار ليك: "تجاهل" بيصفّر الإشارات الحالية بس.</div>
+  ${S.risks.map(r=>{const l=RL[r.level]||RL.normal;return `<div class="card"><div class="row"><div><div class="big">${esc(nm(r))}</div><div class="mut"><bdi>${esc(r.email||'')}</bdi></div></div>
+   <span><b style="font-size:1.3rem"><bdi>${r.score}</bdi></b> <span class="pill ${l[0]}">${l[1]}</span></span></div>
+   ${(r.reasons||[]).map(x=>`<div class="mut" style="margin-top:4px"><bdi dir="ltr">${esc(x.signal)}</bdi> <bdi>+${x.weight}</bdi> · ${dt(x.at)}</div>`).join('')}
+   <div class="acts"><button class="btn ghost sm" data-a="overview" data-v="${r.user_id}">ملف الطالب</button><button class="btn ghost sm" data-a="dismissrisk" data-v="${r.user_id}">تجاهل</button></div></div>`}).join('')||'<div class="card mut">مفيش طلاب عليهم إشارات خطر.</div>'}`;
 }
 
 function contentView(){
@@ -228,11 +263,12 @@ function render(){
   if(S.admin===null){app.innerHTML='<div class="login mut">جارٍ التحميل…</div>';return}
   if(!S.admin){app.innerHTML=`<div class="login"><p class="err">هذا الحساب ليس أدمن.</p><button class="btn" data-a="logout">خروج</button></div>`;return}
   const pend=S.reqs.filter(r=>r.status==='pending').length;
-  const T=[['home','الرئيسية'],['pay','الدفع'],['students','الطلاب'],['content','المحتوى'],['learning','التعلّم'],['codes','الأكواد']];
+  const T=[['home','الرئيسية'],['pay','الدفع'],['students','الطلاب'],['reopen','إعادة الفتح'],['risk','المخاطر'],['content','المحتوى'],['learning','التعلّم'],['codes','الأكواد']];
+  const cnt={pay:pend,reopen:S.reopens.length,risk:S.risks.filter(r=>r.level==='high'||r.level==='critical').length};
   app.innerHTML=`<div class="shell"><nav><div class="brand"><div class="logo"></div><div><b>مدار</b><span>لوحة التحكم</span></div></div>
-   ${T.map(([k,t])=>`<button class="t ${S.tab===k?'on':''}" data-a="tab" data-v="${k}">${t}${k==='pay'&&pend?`<span class="cnt">${pend}</span>`:''}</button>`).join('')}
+   ${T.map(([k,t])=>`<button class="t ${S.tab===k?'on':''}" data-a="tab" data-v="${k}">${t}${cnt[k]?`<span class="cnt">${cnt[k]}</span>`:''}</button>`).join('')}
    <div class="sp"></div><button class="t" data-a="logout">خروج</button></nav>
-   <main>${({home:homeView,pay:payView,students:studentsView,content:contentView,learning:learningView,codes:codesView}[S.tab]||homeView)()}</main></div>`;
+   <main>${({home:homeView,pay:payView,students:studentsView,content:contentView,learning:learningView,codes:codesView,reopen:reopenView,risk:riskView}[S.tab]||homeView)()}</main></div>`;
 }
 
 const A={
@@ -281,9 +317,55 @@ const A={
     if(!confirm('مسح كل أجهزة الطالب؟ سيسجّل من جهازه من جديد.'))return;
     try{await ok(sb.from('user_devices').delete().eq('user_id',uid));await load();render();toast('تم المسح')}catch(e){toast(e.message)}
   },
-  async active(uid){
-    const p=S.profs.find(x=>x.id===uid);
-    try{await ok(sb.rpc('admin_update_profile',{p_user_id:uid,p_is_active:!p.is_active}));await load();render()}catch(e){toast(e.message)}
+  status(uid){
+    const p=S.profs.find(x=>x.id===uid),cur=p.account_status||(p.is_active?'active':'suspended');
+    formModal(`حالة الحساب: ${esc(nm(p))}`,[
+      {k:'st',l:'الحالة (أي حالة غير "نشط" بتوقف المشاهدة فورًا)',o:Object.entries(AST).sort(([a],[b])=>(a===cur?-1:b===cur?1:0)).map(([k,v])=>[k,v[1]])},
+      {k:'why',l:'السبب (اختياري، بيتسجّل في الأحداث)'}],'حفظ',async v=>{
+      await ok(sb.rpc('admin_set_account_status',{p_user:uid,p_status:v.st,p_reason:v.why||null}));
+      await load();render();toast('اتحفظت الحالة');
+    });
+  },
+  freeze(uid){
+    const p=S.profs.find(x=>x.id===uid),pad=n=>String(n).padStart(2,'0'),d=new Date(),loc=x=>`${x.getFullYear()}-${pad(x.getMonth()+1)}-${pad(x.getDate())}`;
+    formModal(`تجميد اشتراك: ${esc(nm(p))}`,[
+      {k:'course',l:'المادة',o:[['','كل المواد'],...S.courses.map(c=>[c.id,c.title_ar||c.title_en])]},
+      {k:'start',l:'من',t:'date',r:1,d:loc(d)},
+      {k:'end',l:'لحد (آخر يوم في التجميد)',t:'date',r:1,d:loc(new Date(Date.now()+14*864e5))},
+      {k:'why',l:'السبب',r:1}],'تجميد',async v=>{
+      const st=new Date(v.start+'T00:00:00'),en=new Date(v.end+'T23:59:59');
+      const start=v.start===loc(d)?new Date():st;   // النهارده = من دلوقتي (يقفل المشاهدة فورًا)
+      if(!(en>start))throw new Error('تاريخ النهاية لازم يكون بعد البداية');
+      const r=await sb.rpc('admin_freeze_enrollment',{p_user:uid,p_course:v.course||null,p_start:start.toISOString(),p_end:en.toISOString(),p_reason:v.why});
+      if(r.error)throw new Error(/freeze_overlaps_existing/.test(r.error.message)?'فيه تجميد تاني بيتداخل مع الفترة دي لنفس المادة. عدّل التواريخ أو استنى لما يخلص.':r.error.message);
+      await load();render();toast('اتعمل التجميد');
+    },'<div class="mut" style="margin-top:8px">التجميد ما بيغيّرش تاريخ انتهاء الاشتراك الأصلي.</div>');
+  },
+  async overview(uid){
+    let o;try{o=await ok(sb.rpc('admin_student_overview',{p_user:uid}))}catch(e){return toast(e.message)}
+    const p=o.profile||{},l=RL[o.risk_level]||RL.normal;
+    const DST={normal:'طبيعي',suspicious:'مشبوه',restricted:'مقيّد'};
+    openModal(`<h3 style="margin-top:0">${esc(nm(p))}</h3>
+     <div class="mut"><bdi dir="ltr">${esc(p.phone||'')}</bdi> <bdi>${esc(p.email||'')}</bdi></div>
+     <div style="margin:8px 0">الحالة: <span class="pill ${ast(p)[0]}">${ast(p)[1]}</span> · الخطر: <b><bdi>${o.risk_score}</bdi></b> <span class="pill ${l[0]}">${l[1]}</span></div>
+     <h3>الأجهزة</h3>${(o.devices||[]).map(d=>`<div class="mut">${esc(d.device_name||'جهاز')} · ${d.role==='primary'?'أساسي':'احتياطي'} · ${DST[d.state]||esc(d.state||'')}${d.revoked_at?' · <span class="err">موقوف</span>':''}${d.app_version?` · <bdi dir="ltr">v${esc(d.app_version)}</bdi>`:''}</div>`).join('')||'<div class="mut">مفيش.</div>'}
+     <h3>الاشتراكات</h3>${(o.enrollments||[]).map(e=>`<div class="mut">${esc(crs(e.course_id))} · المصدر: <bdi dir="ltr">${esc(e.source||'')}</bdi> · ${e.expires_at?'لحد '+day(e.expires_at):'من غير انتهاء'}</div>`).join('')||'<div class="mut">مفيش.</div>'}
+     <h3>التجميدات</h3>${(o.freezes||[]).map(f=>`<div class="mut">${esc(crs(f.course_id))}: <bdi>${day(f.starts_at)}</bdi> ← <bdi>${day(f.ends_at)}</bdi> · ${esc(f.reason||'')}</div>`).join('')||'<div class="mut">مفيش.</div>'}
+     <h3>آخر 40 حدث</h3><div style="max-height:260px;overflow:auto">${(o.recent_events||[]).map(e=>`<div class="mut" style="font-size:.85rem">${dt(e.at)} · <bdi dir="ltr">${esc(e.type)}</bdi>${e.data&&Object.keys(e.data).length?` <bdi dir="ltr" style="font-size:.75rem">${esc(JSON.stringify(e.data).slice(0,120))}</bdi>`:''}</div>`).join('')||'<div class="mut">مفيش.</div>'}</div>
+     <div class="acts"><button class="btn ghost" data-a="close">قفل</button></div>`);
+  },
+  async reopenok(id){
+    const v=prompt('عدد الجلسات الزيادة (فاضي = الافتراضي من السياسة):','');if(v===null)return;
+    const n=v.trim()===''?null:parseInt(v,10);if(n!==null&&!(n>0))return toast('اكتب رقم أكبر من صفر أو سيبه فاضي');
+    try{await ok(sb.rpc('admin_resolve_reopen',{p_id:id,p_approve:true,p_extra:n}));await load();render();toast('اتقبل الطلب')}catch(e){toast(/request_unavailable/.test(e.message)?'الطلب ده اتحسم قبل كده':e.message)}
+  },
+  async reopenno(id){
+    if(!confirm('رفض طلب إعادة الفتح؟'))return;
+    try{await ok(sb.rpc('admin_resolve_reopen',{p_id:id,p_approve:false}));await load();render();toast('اترفض الطلب')}catch(e){toast(/request_unavailable/.test(e.message)?'الطلب ده اتحسم قبل كده':e.message)}
+  },
+  async dismissrisk(uid){
+    if(!confirm('تجاهل إشارات الخطر الحالية للطالب ده؟'))return;
+    try{await ok(sb.rpc('admin_dismiss_risk',{p_user:uid}));await load();render();toast('اتجاهلت')}catch(e){toast(e.message)}
   },
   async price(id){
     const o=S.offers.find(x=>x.id===id);const v=prompt('السعر بالريال القطري:',o.price_qar);if(v===null)return;
