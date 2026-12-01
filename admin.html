@@ -76,8 +76,14 @@ const sb=supabase.createClient('https://dkuxxestxjmlplhodayi.supabase.co','sb_pu
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>Number(n).toLocaleString('en')+' ر.ق';
-const dt=x=>new Date(x).toLocaleString('ar-QA',{dateStyle:'medium',timeStyle:'short'});
-const ok=async p=>{const r=await p;if(r.error)throw r.error;return r.data};
+// كل التواريخ بتوقيت قطر مهما كان توقيت المتصفح
+const QTZ='Asia/Qatar';
+const dt=x=>new Date(x).toLocaleString('ar-QA',{dateStyle:'medium',timeStyle:'short',timeZone:QTZ});
+const qToday=()=>new Intl.DateTimeFormat('en-CA',{timeZone:QTZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());   // YYYY-MM-DD
+const ymdAdd=(ymd,n)=>{const [y,m,d]=ymd.split('-').map(Number);return new Date(Date.UTC(y,m-1,d+n)).toISOString().slice(0,10)};
+// رسايل أخطاء الباك إند المعروفة
+const emsg=m=>/forbidden/i.test(m||'')?'مش مسموح، لازم حساب أدمن.':(m||'حدث خطأ');
+const ok=async p=>{const r=await p;if(r.error)throw new Error(emsg(r.error.message));return r.data};
 const S={user:null,admin:null,tab:'home',stats:null,codes:[],cfg:{},filter:'pending',q:'',err:'',busy:false,reqs:[],profs:[],devs:[],courses:[],lessons:[],offers:[],announcements:[],meetings:[],quizzes:[],reopens:[],risks:[],freezes:[],riskErr:false};
 
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)}
@@ -86,7 +92,7 @@ function closeModal(){$('#modal').classList.remove('on');$('#modal').innerHTML='
 function formModal(title,fields,label,onOk,extra=''){
   openModal(`<h3 style="margin-top:0">${title}</h3><form id="mf">${fields.map(f=>`<label>${f.l}</label>`+(f.o
     ?`<select name="${f.k}">${f.o.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select>`
-    :f.ta?`<textarea name="${f.k}" ${f.r?'required':''} placeholder="${esc(f.p||'')}"></textarea>`:`<input name="${f.k}" ${f.t?`type="${f.t}"`:''} ${f.r?'required':''} ${f.d!=null?`value="${esc(f.d)}"`:''} ${f.a?`accept="${f.a}"`:''}>`)).join('')}
+    :f.ta?`<textarea name="${f.k}" ${f.r?'required':''} placeholder="${esc(f.p||'')}"></textarea>`:`<input name="${f.k}" ${f.t?`type="${f.t}"`:''} ${f.r?'required':''} ${f.d!=null?`value="${esc(f.d)}"`:''} ${f.min!=null?`min="${esc(f.min)}"`:''} ${f.a?`accept="${f.a}"`:''}>`)).join('')}
     <div class="acts"><button class="btn">${label}</button><button type="button" class="btn ghost" data-a="close">إلغاء</button>${extra}</div></form>`);
   $('#mf').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;
     try{await onOk(Object.fromEntries(new FormData(e.target)));closeModal()}catch(x){toast(x.message||'حدث خطأ');b.disabled=false}};
@@ -140,7 +146,7 @@ const AST={active:['approved','نشط'],suspended:['rejected','موقوف'],froz
 const ast=p=>AST[p.account_status||(p.is_active?'active':'suspended')]||AST.active;
 const RL={normal:['approved','عادي'],suspicious:['pending','مشبوه'],high:['rejected','عالي'],critical:['rejected','حرج']};
 const crs=id=>{if(!id)return 'كل المواد';const c=S.courses.find(x=>x.id===id);return c?(c.title_ar||c.title_en):'مادة'};
-const day=x=>new Date(x).toLocaleDateString('ar-QA',{dateStyle:'medium'});
+const day=x=>new Date(x).toLocaleDateString('ar-QA',{dateStyle:'medium',timeZone:QTZ});
 const fzList=uid=>S.freezes.filter(f=>f.user_id===uid).map(f=>`<div class="mut" style="margin-top:4px">❄︎ تجميد ${esc(crs(f.course_id))}: <bdi>${day(f.starts_at)}</bdi> ← <bdi>${day(f.ends_at)}</bdi>${f.reason?' · '+esc(f.reason):''}</div>`).join('');
 const ot=r=>(S.offers.find(o=>o.id===r.offer_id)?.title_ar)||r.offer_title||'';
 function loginView(){
@@ -208,7 +214,7 @@ function riskView(){
 
 function contentView(){
   return (S.vidErr?`<div class="card err">تعذّر تحميل أكواد الفيديو (admin_lesson_videos). تعديل فيديو الدروس مقفول لحد ما يتحمّل، عشان ما تتمسحش الأكواد الحالية.</div>`:'')+`<div class="row"><h2>المحتوى والأسعار</h2><div class="acts" style="margin:0"><button class="btn sm" data-a="addcourse">مادة جديدة</button><button class="btn sm" data-a="addlesson">درس جديد</button></div></div>
-  <div class="card row" style="align-items:center"><div><b>العلامة المائية</b><div class="mut">على الفيديو والـ PDF</div></div>
+  <div class="card row" style="align-items:center"><div><b>العلامة المائية</b><div class="mut">اللون على الفيديو والملفات · الشفافية على الفيديو فقط (الملفات ثابتة 0.3)</div></div>
    <div class="acts" style="margin:0;align-items:center"><span style="display:inline-block;width:22px;height:22px;border-radius:50%;background:${esc(S.cfg.wm_color||'#FF0000')};opacity:${esc(S.cfg.wm_alpha||'0.5')}"></span>
    <bdi>${Math.round((parseFloat(S.cfg.wm_alpha||'0.5')||0.5)*100)}%</bdi><button class="btn ghost sm" data-a="wmset">تعديل</button></div></div>
   ${S.courses.map(c=>{
@@ -322,24 +328,26 @@ const A={
     formModal(`حالة الحساب: ${esc(nm(p))}`,[
       {k:'st',l:'الحالة (أي حالة غير "نشط" بتوقف المشاهدة فورًا)',o:Object.entries(AST).sort(([a],[b])=>(a===cur?-1:b===cur?1:0)).map(([k,v])=>[k,v[1]])},
       {k:'why',l:'السبب (اختياري، بيتسجّل في الأحداث)'}],'حفظ',async v=>{
+      if((v.st==='blocked'||v.st==='suspended')&&v.st!==cur&&!confirm(`متأكد إنك عايز تخلّي حساب ${nm(p)} "${AST[v.st][1]}"؟ المشاهدة هتقف فورًا.`))return;
       await ok(sb.rpc('admin_set_account_status',{p_user:uid,p_status:v.st,p_reason:v.why||null}));
       await load();render();toast('اتحفظت الحالة');
     });
   },
   freeze(uid){
-    const p=S.profs.find(x=>x.id===uid),pad=n=>String(n).padStart(2,'0'),d=new Date(),loc=x=>`${x.getFullYear()}-${pad(x.getMonth()+1)}-${pad(x.getDate())}`;
+    const p=S.profs.find(x=>x.id===uid),today=qToday();
     formModal(`تجميد اشتراك: ${esc(nm(p))}`,[
       {k:'course',l:'المادة',o:[['','كل المواد'],...S.courses.map(c=>[c.id,c.title_ar||c.title_en])]},
-      {k:'start',l:'من',t:'date',r:1,d:loc(d)},
-      {k:'end',l:'لحد (آخر يوم في التجميد)',t:'date',r:1,d:loc(new Date(Date.now()+14*864e5))},
+      {k:'start',l:'من (بتوقيت قطر)',t:'date',r:1,d:today,min:today},
+      {k:'end',l:'لحد (آخر يوم في التجميد)',t:'date',r:1,d:ymdAdd(today,14),min:today},
       {k:'why',l:'السبب',r:1}],'تجميد',async v=>{
-      const st=new Date(v.start+'T00:00:00'),en=new Date(v.end+'T23:59:59');
-      const start=v.start===loc(d)?new Date():st;   // النهارده = من دلوقتي (يقفل المشاهدة فورًا)
-      if(!(en>start))throw new Error('تاريخ النهاية لازم يكون بعد البداية');
-      const r=await sb.rpc('admin_freeze_enrollment',{p_user:uid,p_course:v.course||null,p_start:start.toISOString(),p_end:en.toISOString(),p_reason:v.why});
-      if(r.error)throw new Error(/freeze_overlaps_existing/.test(r.error.message)?'فيه تجميد تاني بيتداخل مع الفترة دي لنفس المادة. عدّل التواريخ أو استنى لما يخلص.':r.error.message);
+      // بتوقيت قطر: البداية أول اليوم، والنهاية (مش داخلة) = أول اليوم اللي بعد آخر يوم
+      if(v.start<qToday())throw new Error('تاريخ البداية ما ينفعش يكون في الماضي (بتوقيت قطر).');
+      if(v.end<v.start)throw new Error('تاريخ النهاية لازم يكون في نفس يوم البداية أو بعده');
+      const pStart=`${v.start}T00:00:00+03:00`,pEnd=`${ymdAdd(v.end,1)}T00:00:00+03:00`;
+      const r=await sb.rpc('admin_freeze_enrollment',{p_user:uid,p_course:v.course||null,p_start:pStart,p_end:pEnd,p_reason:v.why});
+      if(r.error)throw new Error(/freeze_overlaps_existing/.test(r.error.message)?'فيه تجميد تاني بيتداخل مع الفترة دي لنفس المادة. عدّل التواريخ أو استنى لما يخلص.':emsg(r.error.message));
       await load();render();toast('اتعمل التجميد');
-    },'<div class="mut" style="margin-top:8px">التجميد ما بيغيّرش تاريخ انتهاء الاشتراك الأصلي.</div>');
+    },'<div class="mut" style="margin-top:8px">مدة التجميد بتتضاف تلقائيًا على تاريخ انتهاء الاشتراك.</div>');
   },
   async overview(uid){
     let o;try{o=await ok(sb.rpc('admin_student_overview',{p_user:uid}))}catch(e){return toast(e.message)}
@@ -414,7 +422,7 @@ const A={
   copyta(){const t=$('#cg');navigator.clipboard?.writeText(t.value).then(()=>toast('تم النسخ'),()=>t.select())},
   copycodes(){navigator.clipboard?.writeText(S.codes.filter(c=>!c.redeemed_by).map(c=>c.code).join('\n')).then(()=>toast('تم النسخ'))},
   wmset(){
-    formModal('العلامة المائية',[{k:'color',l:'اللون',t:'color',d:S.cfg.wm_color||'#FF0000'},{k:'alpha',l:'الشفافية (من 10 إلى 100)',t:'number',d:Math.round((parseFloat(S.cfg.wm_alpha||'0.5')||0.5)*100),r:1}],'حفظ',async v=>{
+    formModal('العلامة المائية',[{k:'color',l:'اللون',t:'color',d:S.cfg.wm_color||'#FF0000'},{k:'alpha',l:'شفافية العلامة على الفيديو فقط (الملفات ثابتة 0.3) — من 10 إلى 100',t:'number',d:Math.round((parseFloat(S.cfg.wm_alpha||'0.5')||0.5)*100),r:1}],'حفظ',async v=>{
       const a=Math.min(100,Math.max(10,parseInt(v.alpha,10)||50))/100;
       await ok(sb.from('app_settings').upsert([{key:'wm_color',value:v.color.toUpperCase()},{key:'wm_alpha',value:String(a)}],{onConflict:'key'}));
       await load();render();toast('تم الحفظ');
