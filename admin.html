@@ -78,13 +78,15 @@ const sb=supabase.createClient(MADAR.SUPABASE_URL,MADAR.SUPABASE_KEY);
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>Number(n).toLocaleString('en')+' ر.ق';
+// العدّ بالفصحى: 1 = «سؤال واحد»، 2 = المثنى، 3–10 = الجمع، 11–99 = المفرد المنصوب، المئات = المفرد
+function arCount(n,one,two,plural,acc,fem){n=Number(n)||0;if(n===1)return one+(fem?' واحدة':' واحد');if(n===2)return two;const m=n%100;if(n>=3&&m>=3&&m<=10)return n+' '+plural;if(m>=11)return n+' '+acc;if(n===0)return n+' '+plural;return n+' '+one}
 // كل التواريخ بتوقيت قطر مهما كان توقيت المتصفح
 const QTZ='Asia/Qatar';
 const dt=x=>new Date(x).toLocaleString('ar-QA',{dateStyle:'medium',timeStyle:'short',timeZone:QTZ});
 const qToday=()=>new Intl.DateTimeFormat('en-CA',{timeZone:QTZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());   // YYYY-MM-DD
 const ymdAdd=(ymd,n)=>{const [y,m,d]=ymd.split('-').map(Number);return new Date(Date.UTC(y,m-1,d+n)).toISOString().slice(0,10)};
 // رسايل أخطاء الباك إند المعروفة
-const emsg=m=>/forbidden/i.test(m||'')?'مش مسموح، لازم حساب أدمن.':(m||'حدث خطأ');
+const emsg=m=>/forbidden/i.test(m||'')?'غير مسموح، يلزم حساب مسؤول.':(m||'حدث خطأ');
 const ok=async p=>{const r=await p;if(r.error)throw new Error(emsg(r.error.message));return r.data};
 const S={user:null,admin:null,tab:'home',stats:null,codes:[],cfg:{},filter:'pending',q:'',err:'',busy:false,reqs:[],profs:[],devs:[],courses:[],lessons:[],offers:[],announcements:[],meetings:[],quizzes:[],reopens:[],risks:[],freezes:[],riskErr:false};
 
@@ -136,17 +138,17 @@ async function rmLessonFiles(lid){
   const r=await sb.from('lesson_files').select('storage_path').eq('lesson_id',lid);
   const p=(r.data||[]).map(x=>x.storage_path);if(p.length)await sb.storage.from('lesson-files').remove(p);
 }
-const KIND={pdf:'ملف PDF',exam:'امتحان',summary:'ملخص (NotebookLM)',audio:'ملف صوتي',image:'صورة',other:'آخر'};
+const KIND={pdf:'ملف PDF',exam:'اختبار',summary:'ملخص (NotebookLM)',audio:'ملف صوتي',image:'صورة',other:'آخر'};
 const ytId=s=>{const m=String(s).match(/(?:v=|youtu\.be\/|embed\/|shorts\/|live\/)([A-Za-z0-9_-]{11})/);return m?m[1]:(/^[A-Za-z0-9_-]{11}$/.test(String(s).trim())?String(s).trim():null)};
 // شروط YouTube III.F.3.1: ممنوع بيع مشاهدة فيديو YouTube مدمج
-const ytPaidOk=(v,free)=>v.src!=='youtube'||free||confirm('تحذير: YouTube للدروس المجانية ووقت التجربة بس.\nأي كورس مدفوع لازم يبقى على VdoCipher قبل أول طالب يدفع (شروط YouTube).\n\nتكمل وتحفظ الدرس ده على YouTube؟');
+const ytPaidOk=(v,free)=>v.src!=='youtube'||free||confirm('تحذير: YouTube مخصّص للدروس المجانية وفترة التجربة فقط.\nيجب نقل أي دورة مدفوعة إلى VdoCipher قبل أول عملية دفع (شروط YouTube).\n\nهل تريد متابعة حفظ هذا الدرس على YouTube؟');
 const videoFields=v=>{if(v.src==='youtube'){const id=ytId(v.vid);if(!id)throw new Error('رابط يوتيوب غير صحيح');return{video_source:'youtube',youtube_id:id,vdocipher_video_id:null}}return{video_source:'vdocipher',youtube_id:null,vdocipher_video_id:v.vid.trim()}};
 const SRC=[['vdocipher','VdoCipher (محمي)'],['youtube','يوتيوب (غير مدرج)']];
 const nm=s=>s?.full_name||s?.email||'بدون اسم';
 // حالات الحساب (admin_set_account_status بيقفل المشاهدة فورًا لأي حالة غير نشطة)
-const AST={active:['approved','نشط'],suspended:['rejected','موقوف'],frozen:['pending','مجمّد'],expired:['pending','منتهي'],blocked:['rejected','محظور']};
+const AST={active:['approved','نشط'],suspended:['rejected','موقوف'],frozen:['pending','مُجمَّد'],expired:['pending','منتهي'],blocked:['rejected','محظور']};
 const ast=p=>AST[p.account_status||(p.is_active?'active':'suspended')]||AST.active;
-const RL={normal:['approved','عادي'],suspicious:['pending','مشبوه'],high:['rejected','عالي'],critical:['rejected','حرج']};
+const RL={normal:['approved','عادي'],suspicious:['pending','مشبوه'],high:['rejected','عالٍ'],critical:['rejected','حرج']};
 const crs=id=>{if(!id)return 'كل المواد';const c=S.courses.find(x=>x.id===id);return c?(c.title_ar||c.title_en):'مادة'};
 const day=x=>new Date(x).toLocaleDateString('ar-QA',{dateStyle:'medium',timeZone:QTZ});
 const fzList=uid=>S.freezes.filter(f=>f.user_id===uid).map(f=>`<div class="mut" style="margin-top:4px">❄︎ تجميد ${esc(crs(f.course_id))}: <bdi>${day(f.starts_at)}</bdi> ← <bdi>${day(f.ends_at)}</bdi>${f.reason?' · '+esc(f.reason):''}</div>`).join('');
@@ -169,7 +171,7 @@ function payView(){
    <div class="mut"><bdi>${esc(r.student?.phone||'')}</bdi> <bdi>${esc(r.student?.email||'')}</bdi></div></div><span class="pill ${r.status}">${{pending:'قيد المراجعة',approved:'تم التفعيل',rejected:'مرفوض'}[r.status]}</span></div>
    <div style="margin-top:8px"><bdi>${esc(ot(r))}</bdi></div>
    <div class="row" style="margin-top:4px"><span class="big">${money(r.amount_qar)}</span><span class="mut">${dt(r.created_at)}</span></div>
-   ${r.sender_name?`<div class="mut">حوّل باسم: <bdi>${esc(r.sender_name)}</bdi></div>`:''}
+   ${r.sender_name?`<div class="mut">اسم المحوِّل: <bdi>${esc(r.sender_name)}</bdi></div>`:''}
    ${r.reject_reason?`<div class="err">السبب: ${esc(r.reject_reason)}</div>`:''}
    <div class="acts"><button class="btn sm" data-a="review" data-v="${r.id}">${r.status==='pending'?'مراجعة الإيصال':'عرض الإيصال'}</button></div></div>`).join(''):`<div class="card mut">لا توجد طلبات هنا.</div>`}`;
 }
@@ -179,10 +181,10 @@ function studentsView(){
   const list=S.profs.filter(p=>!q||[p.full_name,p.email,p.phone].join(' ').toLowerCase().includes(q));
   const dc=id=>S.devs.filter(d=>d.user_id===id&&!d.revoked_at).length;
   const ST={normal:['approved','طبيعي'],suspicious:['pending','مشبوه'],restricted:['rejected','مقيّد']};
-  const devs=id=>S.devs.filter(d=>d.user_id===id&&!d.revoked_at).map(d=>{const st=ST[d.state]||ST.normal;return `<div class="row" style="margin-top:4px"><span>${esc(d.device_name||'جهاز')} <span class="mut">(${d.role==='primary'?'أساسي':'احتياطي'})</span> <span class="pill ${st[0]}">${st[1]}</span>${d.state_reason?` <span class="mut" dir="ltr" style="font-size:.75rem">${esc(d.state_reason)}</span>`:''}</span>${d.state&&d.state!=='normal'?`<button class="btn ghost sm" data-a="resetstate" data-v="${d.id}">إرجاع لطبيعي</button>`:''}</div>`}).join('');
+  const devs=id=>S.devs.filter(d=>d.user_id===id&&!d.revoked_at).map(d=>{const st=ST[d.state]||ST.normal;return `<div class="row" style="margin-top:4px"><span>${esc(d.device_name||'جهاز')} <span class="mut">(${d.role==='primary'?'أساسي':'احتياطي'})</span> <span class="pill ${st[0]}">${st[1]}</span>${d.state_reason?` <span class="mut" dir="ltr" style="font-size:.75rem">${esc(d.state_reason)}</span>`:''}</span>${d.state&&d.state!=='normal'?`<button class="btn ghost sm" data-a="resetstate" data-v="${d.id}">إعادة إلى طبيعي</button>`:''}</div>`}).join('');
   return `<h2>الطلاب <span class="mut">(${S.profs.length})</span></h2>
-  <input id="q" placeholder="بحث بالاسم أو الإيميل أو الموبايل" value="${esc(S.q)}">
-  ${list.map(p=>`<div class="card"><div class="row"><div><div class="big">${esc(nm(p))}${p.is_admin?' <span class="pill approved">أدمن</span>':''}</div>
+  <input id="q" placeholder="البحث بالاسم أو البريد الإلكتروني أو رقم الهاتف" value="${esc(S.q)}">
+  ${list.map(p=>`<div class="card"><div class="row"><div><div class="big">${esc(nm(p))}${p.is_admin?' <span class="pill approved">مسؤول</span>':''}</div>
    <div class="mut"><bdi dir="ltr">${esc(p.phone||'')}</bdi> <bdi>${esc(p.email||'')}</bdi></div></div>
    <span class="pill ${ast(p)[0]}">${ast(p)[1]}</span></div>${fzList(p.id)}
    <div class="mut" style="margin-top:6px">الأجهزة: ${dc(p.id)} من ${p.max_devices??'الافتراضي (السياسة)'}</div>${devs(p.id)}
@@ -196,26 +198,26 @@ function studentsView(){
 
 function reopenView(){
   return `<h2>طلبات إعادة الفتح <span class="mut">(${S.reopens.length})</span></h2>
-  <div class="mut" style="margin:-6px 0 12px">طالب وصل لحد المشاهدة أو انتهت مدة الدرس. القبول بيدّي جلسات زيادة لمدة 7 أيام.</div>
+  <div class="mut" style="margin:-6px 0 12px">طلاب وصلوا إلى حد المشاهدة أو انتهت مدة الدرس لديهم. القبول يمنح جلسات إضافية لمدة 7 أيام.</div>
   ${S.reopens.map(r=>`<div class="card"><div class="row"><div><div class="big">${esc(nm(r.student))}</div>
    <div class="mut"><bdi dir="ltr">${esc(r.student?.phone||'')}</bdi> · ${dt(r.created_at)}</div></div></div>
    <div style="margin-top:6px">الدرس: <b>${esc(r.lesson?.title_ar||r.lesson?.title_en||'')}</b></div>
    ${r.reason?`<div class="mut">السبب: <bdi dir="ltr">${esc(r.reason)}</bdi></div>`:''}
-   <div class="acts"><button class="btn sm" data-a="reopenok" data-v="${r.id}">قبول</button><button class="btn bad sm" data-a="reopenno" data-v="${r.id}">رفض</button></div></div>`).join('')||'<div class="card mut">مفيش طلبات.</div>'}`;
+   <div class="acts"><button class="btn sm" data-a="reopenok" data-v="${r.id}">قبول</button><button class="btn bad sm" data-a="reopenno" data-v="${r.id}">رفض</button></div></div>`).join('')||'<div class="card mut">لا توجد طلبات.</div>'}`;
 }
 
 function riskView(){
   if(S.riskErr)return `<h2>المخاطر</h2><div class="card err">تعذّر تحميل المخاطر (admin_risk_overview).</div>`;
   return `<h2>المخاطر <span class="mut">(${S.risks.length})</span></h2>
-  <div class="mut" style="margin:-6px 0 12px">0–30 عادي، 31–60 مشبوه، 61–80 عالي، 81–100 حرج. القرار ليك: "تجاهل" بيصفّر الإشارات الحالية بس.</div>
+  <div class="mut" style="margin:-6px 0 12px">0–30 عادي، 31–60 مشبوه، 61–80 عالٍ، 81–100 حرج. القرار لك: «تجاهل» يُصفّر الإشارات الحالية فقط.</div>
   ${S.risks.map(r=>{const l=RL[r.level]||RL.normal;return `<div class="card"><div class="row"><div><div class="big">${esc(nm(r))}</div><div class="mut"><bdi>${esc(r.email||'')}</bdi></div></div>
    <span><b style="font-size:1.3rem"><bdi>${r.score}</bdi></b> <span class="pill ${l[0]}">${l[1]}</span></span></div>
    ${(r.reasons||[]).map(x=>`<div class="mut" style="margin-top:4px"><bdi dir="ltr">${esc(x.signal)}</bdi> <bdi>+${x.weight}</bdi> · ${dt(x.at)}</div>`).join('')}
-   <div class="acts"><button class="btn ghost sm" data-a="overview" data-v="${r.user_id}">ملف الطالب</button><button class="btn ghost sm" data-a="dismissrisk" data-v="${r.user_id}">تجاهل</button></div></div>`}).join('')||'<div class="card mut">مفيش طلاب عليهم إشارات خطر.</div>'}`;
+   <div class="acts"><button class="btn ghost sm" data-a="overview" data-v="${r.user_id}">ملف الطالب</button><button class="btn ghost sm" data-a="dismissrisk" data-v="${r.user_id}">تجاهل</button></div></div>`}).join('')||'<div class="card mut">لا يوجد طلاب لديهم إشارات خطر.</div>'}`;
 }
 
 function contentView(){
-  return (S.vidErr?`<div class="card err">تعذّر تحميل أكواد الفيديو (admin_lesson_videos). تعديل فيديو الدروس مقفول لحد ما يتحمّل، عشان ما تتمسحش الأكواد الحالية.</div>`:'')+`<div class="row"><h2>المحتوى والأسعار</h2><div class="acts" style="margin:0"><button class="btn sm" data-a="addcourse">مادة جديدة</button><button class="btn sm" data-a="addlesson">درس جديد</button></div></div>
+  return (S.vidErr?`<div class="card err">تعذّر تحميل أكواد الفيديو (admin_lesson_videos). تعديل فيديو الدروس معطّل حتى يكتمل التحميل، حتى لا تُمسح الأكواد الحالية.</div>`:'')+`<div class="row"><h2>المحتوى والأسعار</h2><div class="acts" style="margin:0"><button class="btn sm" data-a="addcourse">مادة جديدة</button><button class="btn sm" data-a="addlesson">درس جديد</button></div></div>
   <div class="card row" style="align-items:center"><div><b>العلامة المائية</b><div class="mut">اللون على الفيديو والملفات · الشفافية على الفيديو فقط (الملفات ثابتة 0.3)</div></div>
    <div class="acts" style="margin:0;align-items:center"><span style="display:inline-block;width:22px;height:22px;border-radius:50%;background:${esc(S.cfg.wm_color||'#FF0000')};opacity:${esc(S.cfg.wm_alpha||'0.5')}"></span>
    <bdi>${Math.round((parseFloat(S.cfg.wm_alpha||'0.5')||0.5)*100)}%</bdi><button class="btn ghost sm" data-a="wmset">تعديل</button></div></div>
@@ -230,18 +232,18 @@ function contentView(){
        <button class="btn ghost sm" data-a="editlesson" data-v="${l.id}">تعديل</button>
        <button class="btn ghost sm" data-a="editvideo" data-v="${l.id}">الفيديو</button>
        <button class="btn ghost sm" data-a="files" data-v="${l.id}">الملفات</button>
-       <button class="btn ${l.is_published?'ghost':''} sm" data-a="publesson" data-v="${l.id}">${l.is_published?'منشور':'مخفي'}</button></span></div>`}).join('')}</div>`}).join('')||'<div class="card mut">أضف أول مادة.</div>'}`;
+       <button class="btn ${l.is_published?'ghost':''} sm" data-a="publesson" data-v="${l.id}">${l.is_published?'منشور':'مخفي'}</button></span></div>`}).join('')}</div>`}).join('')||'<div class="card mut">لم تُضَف أي مادة بعد.</div>'}`;
 }
 
 function homeView(){
   const s=S.stats;
-  if(!s)return `<h2>الرئيسية</h2><div class="card mut">شغّل ملف madar_codes.sql في Supabase لتظهر الإحصائيات.</div>`;
+  if(!s)return `<h2>الرئيسية</h2><div class="card mut">يُرجى تشغيل ملف madar_codes.sql في Supabase لعرض الإحصائيات.</div>`;
   const d=s.revenue_prev_30d>0?Math.round((s.revenue_30d-s.revenue_prev_30d)/s.revenue_prev_30d*100):null;
   const card=(l,v,sub,a)=>`<div class="card stat" ${a?`data-a="${a}"`:''}><div class="mut">${l}</div><div class="num">${v}</div>${sub?`<div class="mut">${sub}</div>`:''}</div>`;
-  return `<h2>الرئيسية</h2><div class="mut" style="margin:-8px 0 12px">آخر 30 يوماً</div>
+  return `<h2>الرئيسية</h2><div class="mut" style="margin:-8px 0 12px">آخر 30 يومًا</div>
   <div class="stats">${card('الإيرادات',money(s.revenue_30d),d===null?'لا توجد مقارنة بعد':'<bdi>'+(d>=0?'+':'')+d+'%</bdi> عن الفترة السابقة')}
   ${card('مشتركون نشطون',s.active_subs)}${card('مشتركون جدد',s.new_subs_30d)}
-  ${card('طلاب جدد',s.new_students_30d,'من '+s.students+' طالب')}${card('إيصالات معلّقة',s.pending,'اضغط للمراجعة','gopay')}</div>
+  ${card('طلاب جدد',s.new_students_30d,'من أصل '+arCount(s.students,'طالب','طالبين','طلاب','طالبًا'))}${card('إيصالات معلّقة',s.pending,'الضغط للمراجعة','gopay')}</div>
   <h3>اشتراكات تنتهي خلال 7 أيام</h3>
   ${(s.expiring||[]).length?s.expiring.map(x=>`<div class="card row"><div><b>${esc(x.name)}</b><div class="mut"><bdi>${esc(x.phone||'')}</bdi></div></div>
    <div style="text-align:end"><div><bdi>${esc(x.title||'')}</bdi></div><div class="mut">${dt(x.expires_at)}</div></div></div>`).join(''):'<div class="card mut">لا توجد اشتراكات قريبة الانتهاء.</div>'}`;
@@ -251,7 +253,7 @@ function codesView(){
   const un=S.codes.filter(c=>!c.redeemed_by),us=S.codes.length-un.length;
   const ttl=c=>S.offers.find(o=>o.id===c.offer_id)?.title_ar||'';
   return `<div class="row"><h2>أكواد التفعيل</h2><button class="btn sm" data-a="gencodes">توليد أكواد</button></div>
-  <div class="mut" style="margin:-6px 0 12px">للطالب اللي دفع كاش: بيكتب الكود في تبويب «الاشتراك» فيتفعّل. متاحة: ${un.length}، مستخدمة: ${us}</div>
+  <div class="mut" style="margin:-6px 0 12px">للطالب الذي دفع نقدًا: يُدخل الكود في تبويب «الاشتراك» فيُفعَّل اشتراكه. متاحة: ${un.length}، مستخدمة: ${us}</div>
   ${un.length?`<div class="acts" style="margin:0 0 10px"><button class="btn ghost sm" data-a="copycodes">نسخ كل الأكواد المتاحة</button></div>`:''}
   ${S.codes.map(c=>`<div class="card row" style="align-items:center"><div><b dir="ltr" style="letter-spacing:.08em">${esc(c.code)}</b>
    <div class="mut"><bdi>${esc(ttl(c))}</bdi>${c.note?' – '+esc(c.note):''}</div></div>
@@ -261,7 +263,7 @@ function codesView(){
 function learningView(){
   const announcementCards=S.announcements.map(a=>`<div class="card"><div class="row"><div><div class="big">${esc(a.title)}</div><div class="mut">${a.audience==='course'?esc(a.course?.title_ar||a.course?.title_en||'مادة محددة'):'كل الطلاب'} · ${dt(a.created_at)}</div></div><span class="pill ${a.is_published?'approved':'pending'}">${a.is_published?'منشور':'مسودة'}</span></div><p>${esc(a.body)}</p><div class="acts"><button class="btn ghost sm" data-a="pubannouncement" data-v="${a.id}">${a.is_published?'إخفاء':'نشر'}</button></div></div>`).join('');
   const meetingCards=S.meetings.map(m=>`<div class="card"><div class="row"><div><div class="big">${esc(m.title)}</div><div class="mut">${dt(m.starts_at)} · ${m.provider==='google_meet'?'Google Meet':m.provider==='zoom'?'Zoom':'رابط مباشر'}</div></div><span class="pill ${m.is_published?'approved':'pending'}">${m.is_published?'منشور':'مسودة'}</span></div><div class="acts"><a class="btn ghost sm" href="${esc(m.meeting_url)}" target="_blank" rel="noopener">فتح الرابط</a><button class="btn ghost sm" data-a="pubmeeting" data-v="${m.id}">${m.is_published?'إخفاء':'نشر'}</button></div></div>`).join('');
-  const quizCards=S.quizzes.map(q=>`<div class="card"><div class="row"><div><div class="big">${esc(q.title)}</div><div class="mut">${esc(q.course?.title_ar||q.course?.title_en||'')} · ${q.qn&&q.qn[0]?q.qn[0].count:0} سؤال</div></div><span class="pill ${q.status==='published'?'approved':'pending'}">${q.status}</span></div><div class="acts"><button class="btn ghost sm" data-a="pubquiz" data-v="${q.id}">${q.status==='published'?'إخفاء':'نشر'}</button><button class="btn ghost sm" data-a="importquiz" data-v="${q.id}">استيراد أسئلة</button><button class="btn ghost sm" data-a="genquiz" data-v="${q.id}">توليد من PDF (مدفوع)</button></div></div>`).join('');
+  const quizCards=S.quizzes.map(q=>`<div class="card"><div class="row"><div><div class="big">${esc(q.title)}</div><div class="mut">${esc(q.course?.title_ar||q.course?.title_en||'')} · ${arCount(q.qn&&q.qn[0]?q.qn[0].count:0,'سؤال','سؤالان','أسئلة','سؤالًا')}</div></div><span class="pill ${q.status==='published'?'approved':'pending'}">${q.status}</span></div><div class="acts"><button class="btn ghost sm" data-a="pubquiz" data-v="${q.id}">${q.status==='published'?'إخفاء':'نشر'}</button><button class="btn ghost sm" data-a="importquiz" data-v="${q.id}">استيراد أسئلة</button><button class="btn ghost sm" data-a="genquiz" data-v="${q.id}">توليد من PDF (مدفوع)</button></div></div>`).join('');
   return `<div class="row"><h2>التعلّم والتواصل</h2><div class="acts" style="margin:0"><button class="btn sm" data-a="addannouncement">إعلان جديد</button><button class="btn sm" data-a="addmeeting">لقاء مباشر</button><button class="btn sm" data-a="addquiz">اختبار MCQ</button></div></div><h3>الإعلانات</h3>${announcementCards||'<div class="card mut">لا توجد إعلانات بعد.</div>'}<h3>اللقاءات المباشرة</h3>${meetingCards||'<div class="card mut">لا توجد لقاءات بعد.</div>'}<h3>الاختبارات</h3>${quizCards||'<div class="card mut">لا توجد اختبارات بعد.</div>'}`;
 }
 
@@ -269,7 +271,7 @@ function render(){
   const app=$('#app');
   if(!S.user){app.innerHTML=loginView();return}
   if(S.admin===null){app.innerHTML='<div class="login mut">جارٍ التحميل…</div>';return}
-  if(!S.admin){app.innerHTML=`<div class="login"><p class="err">هذا الحساب ليس أدمن.</p><button class="btn" data-a="logout">خروج</button></div>`;return}
+  if(!S.admin){app.innerHTML=`<div class="login"><p class="err">هذا الحساب ليس حساب مسؤول.</p><button class="btn" data-a="logout">خروج</button></div>`;return}
   const pend=S.reqs.filter(r=>r.status==='pending').length;
   const T=[['home','الرئيسية'],['pay','الدفع'],['students','الطلاب'],['reopen','إعادة الفتح'],['risk','المخاطر'],['content','المحتوى'],['learning','التعلّم'],['codes','الأكواد']];
   const cnt={pay:pend,reopen:S.reopens.length,risk:S.risks.filter(r=>r.level==='high'||r.level==='critical').length};
@@ -290,7 +292,7 @@ const A={
     if(u.data){media=/\.pdf$/i.test(r.receipt_path)?`<a class="btn" href="${u.data.signedUrl}" target="_blank" rel="noopener">فتح ملف PDF</a>`:`<a href="${u.data.signedUrl}" target="_blank" rel="noopener"><img src="${u.data.signedUrl}" alt="إيصال التحويل"></a>`}
     else media='<div class="err">تعذّر تحميل الإيصال.</div>';
     openModal(`<div class="big">${esc(nm(r.student))}</div><div class="mut"><bdi>${esc(r.student?.phone||'')}</bdi></div>
-     <div style="margin:8px 0"><bdi>${esc(ot(r))}</bdi>: <b>${money(r.amount_qar)}</b></div>${r.sender_name?`<div class="mut">حوّل باسم: <bdi>${esc(r.sender_name)}</bdi></div>`:''}
+     <div style="margin:8px 0"><bdi>${esc(ot(r))}</bdi>: <b>${money(r.amount_qar)}</b></div>${r.sender_name?`<div class="mut">اسم المحوِّل: <bdi>${esc(r.sender_name)}</bdi></div>`:''}
      <div style="margin:12px 0">${media}</div>
      <div class="acts">${r.status==='pending'?`<button class="btn ok" data-a="approve" data-v="${r.id}">تأكيد وتفعيل</button><button class="btn bad" data-a="reject" data-v="${r.id}">رفض</button>`:''}<button class="btn ghost" data-a="close">إغلاق</button></div>`);
   },
@@ -318,21 +320,21 @@ const A={
   },
   // Migration 003: الأدمن يرجّع حالة الجهاز normal (بيتسجّل في الأحداث والـ audit)
   async resetstate(rowId){
-    const reason=prompt('سبب إرجاع الجهاز لطبيعي (اختياري):','');if(reason===null)return;
-    try{await ok(sb.rpc('admin_reset_device_state',{p_device_row:rowId,p_reason:reason||null}));await load();render();toast('رجع طبيعي')}catch(e){toast(e.message)}
+    const reason=prompt('سبب إعادة الجهاز إلى الحالة الطبيعية (اختياري):','');if(reason===null)return;
+    try{await ok(sb.rpc('admin_reset_device_state',{p_device_row:rowId,p_reason:reason||null}));await load();render();toast('أُعيد إلى الحالة الطبيعية')}catch(e){toast(e.message)}
   },
   async resetdev(uid){
-    if(!confirm('مسح كل أجهزة الطالب؟ سيسجّل من جهازه من جديد.'))return;
+    if(!confirm('مسح جميع أجهزة الطالب؟ سيُسجَّل جهازه من جديد عند الدخول.'))return;
     try{await ok(sb.from('user_devices').delete().eq('user_id',uid));await load();render();toast('تم المسح')}catch(e){toast(e.message)}
   },
   status(uid){
     const p=S.profs.find(x=>x.id===uid),cur=p.account_status||(p.is_active?'active':'suspended');
     formModal(`حالة الحساب: ${esc(nm(p))}`,[
-      {k:'st',l:'الحالة (أي حالة غير "نشط" بتوقف المشاهدة فورًا)',o:Object.entries(AST).sort(([a],[b])=>(a===cur?-1:b===cur?1:0)).map(([k,v])=>[k,v[1]])},
-      {k:'why',l:'السبب (اختياري، بيتسجّل في الأحداث)'}],'حفظ',async v=>{
-      if((v.st==='blocked'||v.st==='suspended')&&v.st!==cur&&!confirm(`متأكد إنك عايز تخلّي حساب ${nm(p)} "${AST[v.st][1]}"؟ المشاهدة هتقف فورًا.`))return;
+      {k:'st',l:'الحالة (أي حالة غير «نشط» توقف المشاهدة فورًا)',o:Object.entries(AST).sort(([a],[b])=>(a===cur?-1:b===cur?1:0)).map(([k,v])=>[k,v[1]])},
+      {k:'why',l:'السبب (اختياري، يُسجَّل في الأحداث)'}],'حفظ',async v=>{
+      if((v.st==='blocked'||v.st==='suspended')&&v.st!==cur&&!confirm(`هل تريد تغيير حالة حساب ${nm(p)} إلى «${AST[v.st][1]}»؟ ستتوقف المشاهدة فورًا.`))return;
       await ok(sb.rpc('admin_set_account_status',{p_user:uid,p_status:v.st,p_reason:v.why||null}));
-      await load();render();toast('اتحفظت الحالة');
+      await load();render();toast('تم حفظ الحالة');
     });
   },
   freeze(uid){
@@ -340,16 +342,16 @@ const A={
     formModal(`تجميد اشتراك: ${esc(nm(p))}`,[
       {k:'course',l:'المادة',o:[['','كل المواد'],...S.courses.map(c=>[c.id,c.title_ar||c.title_en])]},
       {k:'start',l:'من (بتوقيت قطر)',t:'date',r:1,d:today,min:today},
-      {k:'end',l:'لحد (آخر يوم في التجميد)',t:'date',r:1,d:ymdAdd(today,14),min:today},
+      {k:'end',l:'حتى (آخر يوم في التجميد)',t:'date',r:1,d:ymdAdd(today,14),min:today},
       {k:'why',l:'السبب',r:1}],'تجميد',async v=>{
       // بتوقيت قطر: البداية أول اليوم، والنهاية (مش داخلة) = أول اليوم اللي بعد آخر يوم
-      if(v.start<qToday())throw new Error('تاريخ البداية ما ينفعش يكون في الماضي (بتوقيت قطر).');
-      if(v.end<v.start)throw new Error('تاريخ النهاية لازم يكون في نفس يوم البداية أو بعده');
+      if(v.start<qToday())throw new Error('لا يمكن أن يكون تاريخ البداية في الماضي (بتوقيت قطر).');
+      if(v.end<v.start)throw new Error('يجب أن يكون تاريخ النهاية في يوم البداية نفسه أو بعده.');
       const pStart=`${v.start}T00:00:00+03:00`,pEnd=`${ymdAdd(v.end,1)}T00:00:00+03:00`;
       const r=await sb.rpc('admin_freeze_enrollment',{p_user:uid,p_course:v.course||null,p_start:pStart,p_end:pEnd,p_reason:v.why});
-      if(r.error)throw new Error(/freeze_overlaps_existing/.test(r.error.message)?'فيه تجميد تاني بيتداخل مع الفترة دي لنفس المادة. عدّل التواريخ أو استنى لما يخلص.':emsg(r.error.message));
-      await load();render();toast('اتعمل التجميد');
-    },'<div class="mut" style="margin-top:8px">مدة التجميد بتتضاف تلقائيًا على تاريخ انتهاء الاشتراك.</div>');
+      if(r.error)throw new Error(/freeze_overlaps_existing/.test(r.error.message)?'يوجد تجميد آخر يتداخل مع هذه الفترة للمادة نفسها. يُرجى تعديل التواريخ أو الانتظار حتى انتهائه.':emsg(r.error.message));
+      await load();render();toast('تم التجميد');
+    },'<div class="mut" style="margin-top:8px">تُضاف مدة التجميد تلقائيًا إلى تاريخ انتهاء الاشتراك.</div>');
   },
   async overview(uid){
     let o;try{o=await ok(sb.rpc('admin_student_overview',{p_user:uid}))}catch(e){return toast(e.message)}
@@ -358,44 +360,44 @@ const A={
     openModal(`<h3 style="margin-top:0">${esc(nm(p))}</h3>
      <div class="mut"><bdi dir="ltr">${esc(p.phone||'')}</bdi> <bdi>${esc(p.email||'')}</bdi></div>
      <div style="margin:8px 0">الحالة: <span class="pill ${ast(p)[0]}">${ast(p)[1]}</span> · الخطر: <b><bdi>${o.risk_score}</bdi></b> <span class="pill ${l[0]}">${l[1]}</span></div>
-     <h3>الأجهزة</h3>${(o.devices||[]).map(d=>`<div class="mut">${esc(d.device_name||'جهاز')} · ${d.role==='primary'?'أساسي':'احتياطي'} · ${DST[d.state]||esc(d.state||'')}${d.revoked_at?' · <span class="err">موقوف</span>':''}${d.app_version?` · <bdi dir="ltr">v${esc(d.app_version)}</bdi>`:''}</div>`).join('')||'<div class="mut">مفيش.</div>'}
-     <h3>الاشتراكات</h3>${(o.enrollments||[]).map(e=>`<div class="mut">${esc(crs(e.course_id))} · المصدر: <bdi dir="ltr">${esc(e.source||'')}</bdi> · ${e.expires_at?'لحد '+day(e.expires_at):'من غير انتهاء'}</div>`).join('')||'<div class="mut">مفيش.</div>'}
-     <h3>التجميدات</h3>${(o.freezes||[]).map(f=>`<div class="mut">${esc(crs(f.course_id))}: <bdi>${day(f.starts_at)}</bdi> ← <bdi>${day(f.ends_at)}</bdi> · ${esc(f.reason||'')}</div>`).join('')||'<div class="mut">مفيش.</div>'}
-     <h3>آخر 40 حدث</h3><div style="max-height:260px;overflow:auto">${(o.recent_events||[]).map(e=>`<div class="mut" style="font-size:.85rem">${dt(e.at)} · <bdi dir="ltr">${esc(e.type)}</bdi>${e.data&&Object.keys(e.data).length?` <bdi dir="ltr" style="font-size:.75rem">${esc(JSON.stringify(e.data).slice(0,120))}</bdi>`:''}</div>`).join('')||'<div class="mut">مفيش.</div>'}</div>
-     <div class="acts"><button class="btn ghost" data-a="close">قفل</button></div>`);
+     <h3>الأجهزة</h3>${(o.devices||[]).map(d=>`<div class="mut">${esc(d.device_name||'جهاز')} · ${d.role==='primary'?'أساسي':'احتياطي'} · ${DST[d.state]||esc(d.state||'')}${d.revoked_at?' · <span class="err">موقوف</span>':''}${d.app_version?` · <bdi dir="ltr">v${esc(d.app_version)}</bdi>`:''}</div>`).join('')||'<div class="mut">لا يوجد.</div>'}
+     <h3>الاشتراكات</h3>${(o.enrollments||[]).map(e=>`<div class="mut">${esc(crs(e.course_id))} · المصدر: <bdi dir="ltr">${esc(e.source||'')}</bdi> · ${e.expires_at?'حتى '+day(e.expires_at):'بلا تاريخ انتهاء'}</div>`).join('')||'<div class="mut">لا يوجد.</div>'}
+     <h3>التجميدات</h3>${(o.freezes||[]).map(f=>`<div class="mut">${esc(crs(f.course_id))}: <bdi>${day(f.starts_at)}</bdi> ← <bdi>${day(f.ends_at)}</bdi> · ${esc(f.reason||'')}</div>`).join('')||'<div class="mut">لا يوجد.</div>'}
+     <h3>آخر 40 حدثًا</h3><div style="max-height:260px;overflow:auto">${(o.recent_events||[]).map(e=>`<div class="mut" style="font-size:.85rem">${dt(e.at)} · <bdi dir="ltr">${esc(e.type)}</bdi>${e.data&&Object.keys(e.data).length?` <bdi dir="ltr" style="font-size:.75rem">${esc(JSON.stringify(e.data).slice(0,120))}</bdi>`:''}</div>`).join('')||'<div class="mut">لا يوجد.</div>'}</div>
+     <div class="acts"><button class="btn ghost" data-a="close">إغلاق</button></div>`);
   },
   async reopenok(id){
-    const v=prompt('عدد الجلسات الزيادة (فاضي = الافتراضي من السياسة):','');if(v===null)return;
-    const n=v.trim()===''?null:parseInt(v,10);if(n!==null&&!(n>0))return toast('اكتب رقم أكبر من صفر أو سيبه فاضي');
-    try{await ok(sb.rpc('admin_resolve_reopen',{p_id:id,p_approve:true,p_extra:n}));await load();render();toast('اتقبل الطلب')}catch(e){toast(/request_unavailable/.test(e.message)?'الطلب ده اتحسم قبل كده':e.message)}
+    const v=prompt('عدد الجلسات الإضافية (فارغ = القيمة الافتراضية من السياسة):','');if(v===null)return;
+    const n=v.trim()===''?null:parseInt(v,10);if(n!==null&&!(n>0))return toast('يُرجى إدخال رقم أكبر من صفر أو ترك الحقل فارغًا');
+    try{await ok(sb.rpc('admin_resolve_reopen',{p_id:id,p_approve:true,p_extra:n}));await load();render();toast('تم قبول الطلب')}catch(e){toast(/request_unavailable/.test(e.message)?'تم البت في هذا الطلب مسبقًا':e.message)}
   },
   async reopenno(id){
     if(!confirm('رفض طلب إعادة الفتح؟'))return;
-    try{await ok(sb.rpc('admin_resolve_reopen',{p_id:id,p_approve:false}));await load();render();toast('اترفض الطلب')}catch(e){toast(/request_unavailable/.test(e.message)?'الطلب ده اتحسم قبل كده':e.message)}
+    try{await ok(sb.rpc('admin_resolve_reopen',{p_id:id,p_approve:false}));await load();render();toast('تم رفض الطلب')}catch(e){toast(/request_unavailable/.test(e.message)?'تم البت في هذا الطلب مسبقًا':e.message)}
   },
   async dismissrisk(uid){
-    if(!confirm('تجاهل إشارات الخطر الحالية للطالب ده؟'))return;
-    try{await ok(sb.rpc('admin_dismiss_risk',{p_user:uid}));await load();render();toast('اتجاهلت')}catch(e){toast(e.message)}
+    if(!confirm('تجاهل إشارات الخطر الحالية لهذا الطالب؟'))return;
+    try{await ok(sb.rpc('admin_dismiss_risk',{p_user:uid}));await load();render();toast('تم التجاهل')}catch(e){toast(e.message)}
   },
   async price(id){
     const o=S.offers.find(x=>x.id===id);const v=prompt('السعر بالريال القطري:',o.price_qar);if(v===null)return;
-    const n=parseFloat(v);if(!(n>0))return toast('أدخل رقماً أكبر من صفر');
+    const n=parseFloat(v);if(!(n>0))return toast('يُرجى إدخال رقم أكبر من صفر');
     try{await ok(sb.from('offers').update({price_qar:n}).eq('id',id));await load();render();toast('تم تحديث السعر')}catch(e){toast(e.message)}
   },
   async pubcourse(id){const c=S.courses.find(x=>x.id===id);try{await ok(sb.from('courses').update({is_published:!c.is_published}).eq('id',id));await load();render()}catch(e){toast(e.message)}},
   async publesson(id){const l=S.lessons.find(x=>x.id===id);try{await ok(sb.from('lessons').update({is_published:!l.is_published}).eq('id',id));await load();render()}catch(e){toast(e.message)}},
   async files(lid){
     const l=S.lessons.find(x=>x.id===lid);
-    let fs=[];try{fs=await ok(sb.from('lesson_files').select('*').eq('lesson_id',lid).order('sort_order'))}catch(e){return toast('شغّل ملف madar_files.sql أولاً')}
+    let fs=[];try{fs=await ok(sb.from('lesson_files').select('*').eq('lesson_id',lid).order('sort_order'))}catch(e){return toast('يُرجى تشغيل ملف madar_files.sql أولًا')}
     openModal(`<h3 style="margin-top:0">ملفات الدرس: ${esc(l.title_ar||l.title_en)}</h3>
-     <div class="mut" style="margin-bottom:10px">الفيديو الأساسي بيتضاف من «درس جديد». هنا الملفات الإضافية.</div>
+     <div class="mut" style="margin-bottom:10px">يُضاف الفيديو الأساسي من «درس جديد». هنا الملفات الإضافية.</div>
      ${fs.length?fs.map(f=>`<div class="row" style="align-items:center;margin-bottom:8px"><span><span class="pill approved">${KIND[f.kind]}</span> <bdi>${esc(f.title_ar)}</bdi></span><button class="btn bad sm" data-a="delfile" data-v="${f.id}|${lid}">حذف</button></div>`).join(''):'<div class="mut">لا توجد ملفات بعد.</div>'}
      <div class="acts"><button class="btn" data-a="addfile" data-v="${lid}">إضافة ملف</button><button class="btn ghost" data-a="close">إغلاق</button></div>`);
   },
   addfile(lid){
     formModal('إضافة ملف للدرس',[{k:'kind',l:'النوع',o:Object.entries(KIND)},{k:'title_ar',l:'العنوان بالعربي',r:1},{k:'title_en',l:'العنوان بالإنجليزي (اختياري)'},
-     {k:'file',l:'الملف (حتى 50 ميجا)',t:'file',r:1,a:'application/pdf,image/*,audio/*'}],'رفع',async v=>{
-      const f=v.file;if(!f||!f.size)throw new Error('اختر ملفاً');if(f.size>50*1024*1024)throw new Error('الملف أكبر من 50 ميجا');
+     {k:'file',l:'الملف (حتى 50 ميغابايت)',t:'file',r:1,a:'application/pdf,image/*,audio/*'}],'رفع',async v=>{
+      const f=v.file;if(!f||!f.size)throw new Error('يُرجى اختيار ملف');if(f.size>50*1024*1024)throw new Error('حجم الملف أكبر من 50 ميغابايت');
       const ext=(f.name.split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,5)||'bin';
       const path=`${lid}/${Date.now()}-${Math.random().toString(36).slice(2,7)}.${ext}`;
       await ok(sb.storage.from('lesson-files').upload(path,f,{contentType:f.type}));
@@ -405,7 +407,7 @@ const A={
     });
   },
   async delfile(v){
-    const [id,lid]=v.split('|');if(!confirm('حذف الملف نهائياً؟'))return;
+    const [id,lid]=v.split('|');if(!confirm('حذف الملف نهائيًا؟'))return;
     try{const f=await ok(sb.from('lesson_files').select('storage_path').eq('id',id).single());
       await sb.storage.from('lesson-files').remove([f.storage_path]);
       await ok(sb.from('lesson_files').delete().eq('id',id));A.files(lid)}catch(e){toast(e.message)}
@@ -417,7 +419,7 @@ const A={
      {k:'n',l:'عدد الأكواد (حتى 200)',t:'number',d:'5',r:1},{k:'note',l:'ملاحظة (اختياري)'}],'توليد',async v=>{
       const codes=await ok(sb.rpc('admin_generate_codes',{p_offer_id:v.offer,p_count:parseInt(v.n,10),p_note:v.note||null}));
       await load();render();
-      setTimeout(()=>openModal(`<h3 style="margin-top:0">تم توليد ${codes.length} كود</h3><textarea id="cg" readonly>${codes.join('\n')}</textarea>
+      setTimeout(()=>openModal(`<h3 style="margin-top:0">تم توليد ${arCount(codes.length,'كود','كودين','أكواد','كودًا')}</h3><textarea id="cg" readonly>${codes.join('\n')}</textarea>
        <div class="acts"><button class="btn" data-a="copyta">نسخ</button><button class="btn ghost" data-a="close">إغلاق</button></div>`),60);
     });
   },
@@ -432,7 +434,7 @@ const A={
   },
   editvideo(id){
     const l=S.lessons.find(x=>x.id===id);
-    if(S.vidErr)return toast('أكواد الفيديو ما اتحمّلتش — حدّث الصفحة الأول');
+    if(S.vidErr)return toast('لم يتم تحميل أكواد الفيديو، يُرجى تحديث الصفحة أولًا');
     formModal('فيديو الدرس',[{k:'src',l:'مصدر الفيديو',o:SRC},{k:'vid',l:'كود VdoCipher أو رابط يوتيوب',r:1,d:(l.video_source==='youtube'?l.youtube_id:l.vdocipher_video_id)||''}],'حفظ',async v=>{
       if(!ytPaidOk(v,l.is_free_preview))return;
       await ok(sb.from('lessons').update(videoFields(v)).eq('id',id));await load();render();toast('تم التحديث');
@@ -459,19 +461,19 @@ const A={
   },
   async delcourse(id){
     const c=S.courses.find(x=>x.id===id);
-    if(!confirm(`حذف المادة «${c.title_ar||c.title_en}» نهائياً مع دروسها وملفاتها واشتراكات الطلاب فيها؟`))return;
+    if(!confirm(`حذف المادة «${c.title_ar||c.title_en}» نهائيًا مع دروسها وملفاتها واشتراكات الطلاب فيها؟`))return;
     try{for(const l of S.lessons.filter(x=>x.course_id===id))await rmLessonFiles(l.id);
       await ok(sb.from('courses').delete().eq('id',id));closeModal();await load();render();toast('تم الحذف')}catch(e){toast(e.message)}
   },
   async dellesson(id){
     const l=S.lessons.find(x=>x.id===id);
-    if(!confirm(`حذف الدرس «${l.title_ar||l.title_en}» نهائياً مع ملفاته واشتراكات الطلاب فيه؟`))return;
+    if(!confirm(`حذف الدرس «${l.title_ar||l.title_en}» نهائيًا مع ملفاته واشتراكات الطلاب فيه؟`))return;
     try{await rmLessonFiles(id);await ok(sb.from('lessons').delete().eq('id',id));closeModal();await load();render();toast('تم الحذف')}catch(e){toast(e.message)}
   },
   addcourse(){
     formModal('مادة جديدة',[{k:'code',l:'الكود (مثل AECH 2142)'},{k:'title_ar',l:'الاسم بالعربي',r:1},{k:'title_en',l:'الاسم بالإنجليزي',r:1},{k:'instructor',l:'الدكتور (اختياري)'}],'إضافة',async v=>{
       await ok(sb.from('courses').insert({code:v.code||null,title_ar:v.title_ar,title_en:v.title_en,instructor:v.instructor||null,is_published:false,sort_order:S.courses.length+1}));
-      await load();render();toast('تمت الإضافة، انشرها عند الجاهزية');
+      await load();render();toast('تمت الإضافة، ويمكن نشرها عند الجاهزية');
     });
   },
   addannouncement(){
@@ -483,28 +485,28 @@ const A={
   },
   async pubmeeting(id){const x=S.meetings.find(a=>a.id===id);await ok(sb.from('meetings').update({is_published:!x.is_published}).eq('id',id));await load();render()},
   addquiz(){
-    formModal('اختبار MCQ',[{k:'course_id',l:'المادة',o:S.courses.map(c=>[c.id,c.title_ar||c.title_en])},{k:'lesson_id',l:'الدرس (اختياري)',o:[['','بدون درس'],...S.lessons.map(l=>[l.id,l.title_ar||l.title_en])]},{k:'title',l:'عنوان الاختبار',r:1},{k:'description',l:'وصف مختصر'},{k:'pass_percent',l:'نسبة النجاح',t:'number',d:'50',r:1}],'إنشاء',async v=>{await ok(sb.from('quizzes').insert({course_id:v.course_id,lesson_id:v.lesson_id||null,title:v.title,description:v.description||null,pass_percent:parseInt(v.pass_percent,10)||50,status:'draft',created_by:S.user.id}));await load();render();toast('أُنشئ الاختبار. ارفع PDF ثم ولّد الأسئلة')});
+    formModal('اختبار MCQ',[{k:'course_id',l:'المادة',o:S.courses.map(c=>[c.id,c.title_ar||c.title_en])},{k:'lesson_id',l:'الدرس (اختياري)',o:[['','بدون درس'],...S.lessons.map(l=>[l.id,l.title_ar||l.title_en])]},{k:'title',l:'عنوان الاختبار',r:1},{k:'description',l:'وصف مختصر'},{k:'pass_percent',l:'نسبة النجاح',t:'number',d:'50',r:1}],'إنشاء',async v=>{await ok(sb.from('quizzes').insert({course_id:v.course_id,lesson_id:v.lesson_id||null,title:v.title,description:v.description||null,pass_percent:parseInt(v.pass_percent,10)||50,status:'draft',created_by:S.user.id}));await load();render();toast('تم إنشاء الاختبار. يمكن الآن رفع ملف PDF وتوليد الأسئلة')});
   },
   async pubquiz(id){const x=S.quizzes.find(q=>q.id===id);await ok(sb.from('quizzes').update({status:x.status==='published'?'draft':'published'}).eq('id',id));await load();render()},
   importquiz(id){
-    formModal('استيراد أسئلة (JSON)',[{k:'json',l:'الصق JSON الأسئلة (أنا بجهّزه لك من أي PDF)',ta:1,r:1,p:'{"questions":[{"q":"السؤال","options":["أ","ب","ج","د"],"answer":1,"explain":"الشرح"}]}'}],'استيراد',async v=>{
+    formModal('استيراد أسئلة (JSON)',[{k:'json',l:'لصق JSON الأسئلة (يمكن تجهيزه من أي ملف PDF)',ta:1,r:1,p:'{"questions":[{"q":"السؤال","options":["أ","ب","ج","د"],"answer":1,"explain":"الشرح"}]}'}],'استيراد',async v=>{
       let d;try{d=JSON.parse(v.json)}catch(e){throw new Error('JSON غير صحيح')}
       const qs=Array.isArray(d)?d:d.questions;if(!Array.isArray(qs)||!qs.length)throw new Error('لا توجد أسئلة');
       const base=(await ok(sb.from('quiz_questions').select('id').eq('quiz_id',id))).length;
       const rows=qs.map((x,i)=>{
         const body=String(x.q||x.question||x.question_text||'').trim();let opts=x.options,ans=x.answer;
-        if(x.type==='tf'||typeof ans==='boolean'||ans==='true'||ans==='false'){opts=['صح','خطأ'];ans=(ans===true||ans==='true')?0:1}
+        if(x.type==='tf'||typeof ans==='boolean'||ans==='true'||ans==='false'){opts=['صحيح','خطأ'];ans=(ans===true||ans==='true')?0:1}
         if(!body||!Array.isArray(opts)||opts.length<2||opts.length>6||!Number.isInteger(ans)||ans<0||ans>=opts.length)throw new Error('سؤال غير صحيح رقم '+(i+1));
         return{quiz_id:id,question_order:base+i,question_text:body,options:opts.map(String),correct_option:ans,explanation:x.explain||x.explanation||null,points:(Number.isInteger(x.points)&&x.points>0)?x.points:1};
       });
-      await ok(sb.from('quiz_questions').insert(rows));await load();render();toast('تم استيراد '+rows.length+' سؤال');
+      await ok(sb.from('quiz_questions').insert(rows));await load();render();toast('تم استيراد '+arCount(rows.length,'سؤال','سؤالين','أسئلة','سؤالًا'));
     });
   },
   genquiz(id){
-    formModal('توليد أسئلة من PDF',[{k:'pdf',l:'ملف PDF',t:'file',r:1,a:'application/pdf'},{k:'count',l:'عدد الأسئلة',t:'number',d:'10',r:1}],'توليد',async v=>{const f=v.pdf;if(!f||f.type!=='application/pdf')throw new Error('اختر ملف PDF');const ab=await f.arrayBuffer();const pdf=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');const doc=await pdf.getDocument({data:ab}).promise;let text='';for(let i=1;i<=doc.numPages;i++){const p=await doc.getPage(i);const c=await p.getTextContent();text+=c.items.map(x=>x.str).join(' ')+'\n'};const res=await sb.functions.invoke('generate-mcq-from-pdf',{body:{quiz_id:id,pdf_text:text,count:parseInt(v.count,10)||10}});if(res.error)throw res.error;await load();render();toast(`تم توليد ${res.data?.count||0} سؤال`)});
+    formModal('توليد أسئلة من PDF',[{k:'pdf',l:'ملف PDF',t:'file',r:1,a:'application/pdf'},{k:'count',l:'عدد الأسئلة',t:'number',d:'10',r:1}],'توليد',async v=>{const f=v.pdf;if(!f||f.type!=='application/pdf')throw new Error('يُرجى اختيار ملف PDF');const ab=await f.arrayBuffer();const pdf=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');const doc=await pdf.getDocument({data:ab}).promise;let text='';for(let i=1;i<=doc.numPages;i++){const p=await doc.getPage(i);const c=await p.getTextContent();text+=c.items.map(x=>x.str).join(' ')+'\n'};const res=await sb.functions.invoke('generate-mcq-from-pdf',{body:{quiz_id:id,pdf_text:text,count:parseInt(v.count,10)||10}});if(res.error)throw res.error;await load();render();toast(`تم توليد ${arCount(res.data?.count||0,'سؤال','سؤالين','أسئلة','سؤالًا')}`)});
   },
   addlesson(){
-    if(!S.courses.length)return toast('أضف مادة أولاً');
+    if(!S.courses.length)return toast('يُرجى إضافة مادة أولًا');
     formModal('درس جديد',[{k:'course',l:'المادة',o:S.courses.map(c=>[c.id,c.title_ar||c.title_en])},{k:'title_ar',l:'العنوان بالعربي',r:1},{k:'title_en',l:'العنوان بالإنجليزي',r:1},
      {k:'src',l:'مصدر الفيديو',o:SRC},{k:'vid',l:'كود VdoCipher أو رابط يوتيوب',r:1},{k:'secs',l:'المدة بالثواني (اختياري)',t:'number'},{k:'pub',l:'النشر',o:[['1','منشور'],['0','مخفي']]}],'إضافة',async v=>{
       if(!ytPaidOk(v,false))return;
