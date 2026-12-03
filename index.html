@@ -49,13 +49,13 @@ select{padding:8px;border:1px solid var(--line);border-radius:10px;background:va
 </head>
 <body>
 <main id="app"></main>
+<script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/libphonenumber-js@1.13.17/bundle/libphonenumber-min.js" integrity="sha384-ob3yZlvngUvZo92yf/0G+j6g2byYAXaJAn30CYtPMGRVB5Af/BrgGfw4YOQaJwp1" crossorigin="anonymous"></script>
 <script>
-// لينك إيميل "نسيت كلمة السر" (بعد النقل: https://madareng.net/reset)
-const RESET_URL='https://madar-eng.github.io/madar-web/reset.html';
-const sb = supabase.createClient('https://dkuxxestxjmlplhodayi.supabase.co','sb_publishable_V06uZdHHbVbRrRei6jJ9XA_G-c7Eabm');
+const {SITE_URL,PRIVACY_URL,SUPPORT_URL,RESET_URL,SUPPORT_EMAIL}=window.MADAR;
+const sb = supabase.createClient(MADAR.SUPABASE_URL,MADAR.SUPABASE_KEY);
 const TX = {
 ar:{app:'مدار',tag:'كورسات هندسة',signin:'تسجيل الدخول',signup:'إنشاء حساب',email:'البريد الإلكتروني',pass:'كلمة المرور',name:'الاسم الكامل',phone:'رقم الموبايل',ph_note:'الرقم ده هيظهر على الفيديوهات والملفات كعلامة مائية.',ph_need:'اكتب رقم التليفون',ph_bad:'الرقم ده مش صحيح للدولة المختارة',ph_taken:'الرقم ده مسجل بحساب تاني',country:'الدولة',
  noacc:'ليس لديك حساب؟ أنشئ حساباً',haveacc:'لديك حساب؟ سجّل الدخول',out:'خروج',lessons:'دروسي',buy:'الاشتراك',reqs:'طلباتي',learning:'التعلّم',announcements:'الإعلانات',meetings:'اللقاءات',quizzes:'الاختبارات',start:'ابدأ الاختبار',no_learning:'لا توجد تحديثات حالياً',
@@ -67,7 +67,7 @@ ar:{app:'مدار',tag:'كورسات هندسة',signin:'تسجيل الدخول
  e_generic:'حدث خطأ، حاول مرة أخرى.',q_empty:'الامتحان ده لسه مفيهوش أسئلة.',e_file:'اختر صورة (JPG أو PNG) أو PDF بحجم أقل من 5 ميجا.',e_need:'أكمل البيانات المطلوبة.',
  device_limit:'تم الوصول للحد الأقصى من الأجهزة لحسابك. تواصل مع المدرّس لفك الربط.',disabled:'حسابك موقوف. تواصل مع المدرّس.',
  no_access:'هذا الدرس غير مفعّل لحسابك.',device_not_allowed:'هذا الجهاز غير مسجّل لحسابك. أعد تحميل الصفحة.',loading:'جارٍ التحميل…',
- wm:'عليه علامة مائية باسمك ورقمك. ممنوع التسجيل أو المشاركة.',lang:'English',open:'فتح',qz_pass:'ناجح',qz_fail:'لم تنجح بعد',qz_ok:'صحيح',qz_no:'خطأ',qz_yours:'إجابتك',qz_right:'الإجابة الصحيحة',both:'فيديو + PDF',side:'جنب بعض',stack:'فوق بعض',with_video:'مع الفيديو',split_h:'عرض أفقي',split_v:'عرض رأسي',code_q:'عندك كود تفعيل؟',code_ph:'اكتب الكود',code_btn:'تفعيل',code_ok:'تم التفعيل. تقدر تشوف دروسك الآن.',code_bad:'الكود غير صحيح أو مستخدم من قبل.',code_many:'محاولات كثيرة. حاول بعد ساعة.',k_pdf:'PDF',k_exam:'امتحان',k_summary:'ملخص',k_audio:'صوتي',k_image:'صورة',k_other:'ملف',check:'تحقق من بريدك لتأكيد الحساب ثم سجّل الدخول.',forgot:'نسيت كلمة السر؟',fp_title:'استرجاع كلمة السر',fp_hint:'اكتب الإيميل اللي سجّلت بيه، وهنبعتلك لينك تعمل منه كلمة سر جديدة.',fp_send:'ابعت اللينك',fp_sent:'لو الإيميل ده مسجّل عندنا، هيوصلك لينك خلال دقايق. بص في الـ Spam كمان.',fp_wait:'استنى دقيقة وجرّب تاني.',fp_back:'رجوع لتسجيل الدخول',e_email:'الإيميل ده مش صحيح.',none:'غير متاح حالياً.',appvid:'الفيديوهات متاحة في تطبيق مدار على الآيفون والآيباد.',getapp:'حمّل التطبيق'},
+ wm:'عليه علامة مائية باسمك ورقمك. ممنوع التسجيل أو المشاركة.',lang:'English',open:'فتح',qz_pass:'ناجح',qz_fail:'لم تنجح بعد',qz_ok:'صحيح',qz_no:'خطأ',qz_yours:'إجابتك',qz_right:'الإجابة الصحيحة',both:'فيديو + PDF',side:'جنب بعض',stack:'فوق بعض',with_video:'مع الفيديو',split_h:'عرض أفقي',split_v:'عرض رأسي',code_q:'عندك كود تفعيل؟',code_ph:'اكتب الكود',code_btn:'تفعيل',code_ok:'تم التفعيل. تقدر تشوف دروسك الآن.',code_bad:'الكود غير صحيح أو مستخدم من قبل.',code_many:'محاولات كثيرة. حاول بعد ساعة.',k_pdf:'PDF',k_exam:'امتحان',k_summary:'ملخص',k_audio:'صوتي',k_image:'صورة',k_other:'ملف',check:'تحقق من بريدك لتأكيد الحساب ثم سجّل الدخول.',privacy:'سياسة الخصوصية',support:'الدعم',forgot:'نسيت كلمة السر؟',fp_title:'استرجاع كلمة السر',fp_hint:'اكتب الإيميل اللي سجّلت بيه، وهنبعتلك لينك تعمل منه كلمة سر جديدة.',fp_send:'ابعت اللينك',fp_sent:'لو الإيميل ده مسجّل عندنا، هيوصلك لينك خلال دقايق. بص في الـ Spam كمان.',fp_wait:'استنى دقيقة وجرّب تاني.',fp_back:'رجوع لتسجيل الدخول',e_email:'الإيميل ده مش صحيح.',none:'غير متاح حالياً.',appvid:'الفيديوهات متاحة في تطبيق مدار على الآيفون والآيباد.',getapp:'حمّل التطبيق'},
 en:{app:'Madar Eng',tag:'Engineering Courses',signin:'Sign in',signup:'Create account',email:'Email',pass:'Password',name:'Full name',phone:'Phone number',ph_note:'This number will appear on videos and files as a watermark.',ph_need:'Enter your phone number',ph_bad:'This number is not valid for the selected country',ph_taken:'This number is already used by another account',country:'Country',
  noacc:'No account? Create one',haveacc:'Have an account? Sign in',out:'Sign out',lessons:'My lessons',buy:'Subscribe',reqs:'My requests',learning:'Learning',announcements:'Announcements',meetings:'Live meetings',quizzes:'Quizzes',start:'Start quiz',no_learning:'No updates yet',
  nolessons:'No lessons are enabled for your account yet. Choose from the “Subscribe” tab.',back:'Back',min:'min',qar:'QAR',
@@ -78,7 +78,7 @@ en:{app:'Madar Eng',tag:'Engineering Courses',signin:'Sign in',signup:'Create ac
  e_generic:'Something went wrong. Try again.',q_empty:'This quiz has no questions yet.',e_file:'Choose an image (JPG or PNG) or a PDF under 5 MB.',e_need:'Please fill in the required fields.',
  device_limit:'Your account reached its device limit. Contact your tutor to reset.',disabled:'Your account is disabled. Contact your tutor.',
  no_access:'This lesson is not enabled for your account.',device_not_allowed:'This device is not registered for your account. Reload the page.',loading:'Loading…',
- wm:'It carries a watermark with your name and number. Recording or sharing is prohibited.',lang:'عربي',open:'Open',qz_pass:'Passed',qz_fail:'Not yet',qz_ok:'Correct',qz_no:'Wrong',qz_yours:'Your answer',qz_right:'Correct answer',both:'Video + PDF',side:'Side by side',stack:'Stacked',with_video:'With video',split_h:'Side by side',split_v:'Stacked',code_q:'Have an activation code?',code_ph:'Enter code',code_btn:'Activate',code_ok:'Activated. You can see your lessons now.',code_bad:'The code is invalid or already used.',code_many:'Too many attempts. Try again in an hour.',k_pdf:'PDF',k_exam:'Exam',k_summary:'Summary',k_audio:'Audio',k_image:'Image',k_other:'File',check:'Check your email to confirm your account, then sign in.',forgot:'Forgot password?',fp_title:'Reset password',fp_hint:'Enter the email you signed up with and we will send you a link to set a new password.',fp_send:'Send link',fp_sent:'If this email is registered with us, a link will arrive within a few minutes. Check your Spam folder too.',fp_wait:'Wait a minute and try again.',fp_back:'Back to sign in',e_email:'This email address is not valid.',none:'Not available right now.',appvid:'Videos are available in the Madar app on iPhone and iPad.',getapp:'Get the app'}
+ wm:'It carries a watermark with your name and number. Recording or sharing is prohibited.',lang:'عربي',open:'Open',qz_pass:'Passed',qz_fail:'Not yet',qz_ok:'Correct',qz_no:'Wrong',qz_yours:'Your answer',qz_right:'Correct answer',both:'Video + PDF',side:'Side by side',stack:'Stacked',with_video:'With video',split_h:'Side by side',split_v:'Stacked',code_q:'Have an activation code?',code_ph:'Enter code',code_btn:'Activate',code_ok:'Activated. You can see your lessons now.',code_bad:'The code is invalid or already used.',code_many:'Too many attempts. Try again in an hour.',k_pdf:'PDF',k_exam:'Exam',k_summary:'Summary',k_audio:'Audio',k_image:'Image',k_other:'File',check:'Check your email to confirm your account, then sign in.',privacy:'Privacy policy',support:'Support',forgot:'Forgot password?',fp_title:'Reset password',fp_hint:'Enter the email you signed up with and we will send you a link to set a new password.',fp_send:'Send link',fp_sent:'If this email is registered with us, a link will arrive within a few minutes. Check your Spam folder too.',fp_wait:'Wait a minute and try again.',fp_back:'Back to sign in',e_email:'This email address is not valid.',none:'Not available right now.',appvid:'Videos are available in the Madar app on iPhone and iPad.',getapp:'Get the app'}
 };
 let lang='ar';try{lang=localStorage.getItem('lang')||'ar'}catch(e){}
 const t=k=>TX[lang][k]||k;
@@ -152,6 +152,8 @@ function resetOutcome(err){
   if(err.name==='AuthRetryableFetchError'||err instanceof TypeError)return 'failed';
   return 'sent';
 }
+// روابط الخصوصية والدعم وإيميل الدعم (من config.js)
+const links=()=>`<p class="center mut" style="margin-top:16px"><a href="${esc(PRIVACY_URL)}" target="_blank" rel="noopener">${t('privacy')}</a> · <a href="${esc(SUPPORT_URL)}" target="_blank" rel="noopener">${t('support')}</a> · <a href="mailto:${esc(SUPPORT_EMAIL)}" dir="ltr">${esc(SUPPORT_EMAIL)}</a></p>`;
 function authView(){
   if(S.forgot)return `<div class="center"><h1 style="font-size:2rem">${t('app')}</h1><p class="mut">${t('tag')}</p></div>
   <div class="card"><h2 style="margin-top:0">${t('fp_title')}</h2>${S.msg?`<div class="msg">${esc(S.msg)}</div>`:`<p class="mut">${t('fp_hint')}</p><form id="ff">
@@ -287,13 +289,13 @@ function render(){
   const head=`<header><h1>${t('app')}</h1><div><button class="btn ghost sm" data-act="lang">${t('lang')}</button>
    ${S.user?` <button class="btn ghost sm" data-act="logout">${t('out')}</button>`:''}</div></header>`;
   let body;
-  if(!S.user)body=authView();
+  if(!S.user)body=authView()+links();
   else if(S.bind!=='ok')body=`<div class="card err">${esc(t(S.bind)===S.bind?t('e_generic'):t(S.bind))}</div>`;
   else if(S.view)body=playerView();
   else{
     const tabs=[['lessons','lessons'],['learning','learning'],['buy','buy'],['reqs','reqs']].map(([k,l])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-v="${k}">${t(l)}</button>`).join('');
     body=`<div class="tabs">${tabs}</div>`+(S.tab==='lessons'?lessonsView():S.tab==='learning'?learningView():S.tab==='buy'?buyView():reqsView())
-     +`<footer><button class="btn danger sm" data-act="delete">${t('del')}</button></footer>`;
+     +`<footer><button class="btn danger sm" data-act="delete">${t('del')}</button>${links()}</footer>`;
   }
   $('#app').innerHTML=head+body;
   $('#app').className='';

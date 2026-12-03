@@ -30,6 +30,7 @@ label{font-size:.9rem;color:var(--mut)}
 <div class="center"><h1 id="app"></h1><p class="mut" id="tag"></p></div>
 <div class="card" id="box"></div>
 </main>
+<script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
 <script>
 // صفحة "كلمة سر جديدة" من لينك إيميل الاسترجاع. اللينك بيوصل بواحدة من 3 صيغ:
@@ -37,9 +38,9 @@ label{font-size:.9rem;color:var(--mut)}
 //  ?code=…                         (PKCE: بيشتغل بس في نفس المتصفح اللي طلب)
 //  ?token_hash=…&type=recovery     (لو قالب الإيميل اتغيّر يبعت token_hash)
 // والخطأ بيوصل كـ #error=…&error_code=otp_expired&error_description=…
-const SITE_URL='https://madar-eng.github.io/madar-web/';
+const {SITE_URL}=window.MADAR;
 const MIN_LEN=8;
-const sb=supabase.createClient('https://dkuxxestxjmlplhodayi.supabase.co','sb_publishable_V06uZdHHbVbRrRei6jJ9XA_G-c7Eabm',
+const sb=supabase.createClient(MADAR.SUPABASE_URL,MADAR.SUPABASE_KEY,
   {auth:{detectSessionInUrl:false,persistSession:false,autoRefreshToken:false}});
 const TX={
 ar:{app:'مدار',tag:'كورسات هندسة',lang:'English',title:'كلمة سر جديدة',checking:'بنتأكد من اللينك…',
@@ -116,7 +117,7 @@ async function init(){
       if(r.error||!r.data.session)return fail('expired');
     }else if(q.get('code')){
       // PKCE: الـ code_verifier متخزّن في المتصفح اللي طلب بس
-      const p=supabase.createClient('https://dkuxxestxjmlplhodayi.supabase.co','sb_publishable_V06uZdHHbVbRrRei6jJ9XA_G-c7Eabm',{auth:{flowType:'pkce',detectSessionInUrl:false}});
+      const p=supabase.createClient(MADAR.SUPABASE_URL,MADAR.SUPABASE_KEY,{auth:{flowType:'pkce',detectSessionInUrl:false}});
       const r=await p.auth.exchangeCodeForSession(q.get('code'));
       if(r.error||!r.data.session)return fail(/verifier/i.test(String(r.error&&r.error.message))?'otherDevice':'expired');
       const r2=await sb.auth.setSession({access_token:r.data.session.access_token,refresh_token:r.data.session.refresh_token});
