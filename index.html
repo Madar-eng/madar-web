@@ -53,6 +53,8 @@ select{padding:8px;border:1px solid var(--line);border-radius:10px;background:va
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/libphonenumber-js@1.13.17/bundle/libphonenumber-min.js" integrity="sha384-ob3yZlvngUvZo92yf/0G+j6g2byYAXaJAn30CYtPMGRVB5Af/BrgGfw4YOQaJwp1" crossorigin="anonymous"></script>
 <script>
+// لينك إيميل "نسيت كلمة السر" (بعد النقل: https://madareng.net/reset)
+const RESET_URL='https://madar-eng.github.io/madar-web/reset.html';
 const sb = supabase.createClient('https://dkuxxestxjmlplhodayi.supabase.co','sb_publishable_V06uZdHHbVbRrRei6jJ9XA_G-c7Eabm');
 const TX = {
 ar:{app:'مدار',tag:'كورسات هندسة',signin:'تسجيل الدخول',signup:'إنشاء حساب',email:'البريد الإلكتروني',pass:'كلمة المرور',name:'الاسم الكامل',phone:'رقم الموبايل',ph_note:'الرقم ده هيظهر على الفيديوهات والملفات كعلامة مائية.',ph_need:'اكتب رقم التليفون',ph_bad:'الرقم ده مش صحيح للدولة المختارة',ph_taken:'الرقم ده مسجل بحساب تاني',country:'الدولة',
@@ -65,7 +67,7 @@ ar:{app:'مدار',tag:'كورسات هندسة',signin:'تسجيل الدخول
  e_generic:'حدث خطأ، حاول مرة أخرى.',q_empty:'الامتحان ده لسه مفيهوش أسئلة.',e_file:'اختر صورة (JPG أو PNG) أو PDF بحجم أقل من 5 ميجا.',e_need:'أكمل البيانات المطلوبة.',
  device_limit:'تم الوصول للحد الأقصى من الأجهزة لحسابك. تواصل مع المدرّس لفك الربط.',disabled:'حسابك موقوف. تواصل مع المدرّس.',
  no_access:'هذا الدرس غير مفعّل لحسابك.',device_not_allowed:'هذا الجهاز غير مسجّل لحسابك. أعد تحميل الصفحة.',loading:'جارٍ التحميل…',
- wm:'عليه علامة مائية باسمك ورقمك. ممنوع التسجيل أو المشاركة.',lang:'English',open:'فتح',qz_pass:'ناجح',qz_fail:'لم تنجح بعد',qz_ok:'صحيح',qz_no:'خطأ',qz_yours:'إجابتك',qz_right:'الإجابة الصحيحة',both:'فيديو + PDF',side:'جنب بعض',stack:'فوق بعض',with_video:'مع الفيديو',split_h:'عرض أفقي',split_v:'عرض رأسي',code_q:'عندك كود تفعيل؟',code_ph:'اكتب الكود',code_btn:'تفعيل',code_ok:'تم التفعيل. تقدر تشوف دروسك الآن.',code_bad:'الكود غير صحيح أو مستخدم من قبل.',code_many:'محاولات كثيرة. حاول بعد ساعة.',k_pdf:'PDF',k_exam:'امتحان',k_summary:'ملخص',k_audio:'صوتي',k_image:'صورة',k_other:'ملف',check:'تحقق من بريدك لتأكيد الحساب ثم سجّل الدخول.',none:'غير متاح حالياً.',appvid:'الفيديوهات متاحة في تطبيق مدار على الآيفون والآيباد.',getapp:'حمّل التطبيق'},
+ wm:'عليه علامة مائية باسمك ورقمك. ممنوع التسجيل أو المشاركة.',lang:'English',open:'فتح',qz_pass:'ناجح',qz_fail:'لم تنجح بعد',qz_ok:'صحيح',qz_no:'خطأ',qz_yours:'إجابتك',qz_right:'الإجابة الصحيحة',both:'فيديو + PDF',side:'جنب بعض',stack:'فوق بعض',with_video:'مع الفيديو',split_h:'عرض أفقي',split_v:'عرض رأسي',code_q:'عندك كود تفعيل؟',code_ph:'اكتب الكود',code_btn:'تفعيل',code_ok:'تم التفعيل. تقدر تشوف دروسك الآن.',code_bad:'الكود غير صحيح أو مستخدم من قبل.',code_many:'محاولات كثيرة. حاول بعد ساعة.',k_pdf:'PDF',k_exam:'امتحان',k_summary:'ملخص',k_audio:'صوتي',k_image:'صورة',k_other:'ملف',check:'تحقق من بريدك لتأكيد الحساب ثم سجّل الدخول.',forgot:'نسيت كلمة السر؟',fp_title:'استرجاع كلمة السر',fp_hint:'اكتب الإيميل اللي سجّلت بيه، وهنبعتلك لينك تعمل منه كلمة سر جديدة.',fp_send:'ابعت اللينك',fp_sent:'لو الإيميل ده مسجّل عندنا، هيوصلك لينك خلال دقايق. بص في الـ Spam كمان.',fp_wait:'استنى دقيقة وجرّب تاني.',fp_back:'رجوع لتسجيل الدخول',e_email:'الإيميل ده مش صحيح.',none:'غير متاح حالياً.',appvid:'الفيديوهات متاحة في تطبيق مدار على الآيفون والآيباد.',getapp:'حمّل التطبيق'},
 en:{app:'Madar Eng',tag:'Engineering Courses',signin:'Sign in',signup:'Create account',email:'Email',pass:'Password',name:'Full name',phone:'Phone number',ph_note:'This number will appear on videos and files as a watermark.',ph_need:'Enter your phone number',ph_bad:'This number is not valid for the selected country',ph_taken:'This number is already used by another account',country:'Country',
  noacc:'No account? Create one',haveacc:'Have an account? Sign in',out:'Sign out',lessons:'My lessons',buy:'Subscribe',reqs:'My requests',learning:'Learning',announcements:'Announcements',meetings:'Live meetings',quizzes:'Quizzes',start:'Start quiz',no_learning:'No updates yet',
  nolessons:'No lessons are enabled for your account yet. Choose from the “Subscribe” tab.',back:'Back',min:'min',qar:'QAR',
@@ -76,7 +78,7 @@ en:{app:'Madar Eng',tag:'Engineering Courses',signin:'Sign in',signup:'Create ac
  e_generic:'Something went wrong. Try again.',q_empty:'This quiz has no questions yet.',e_file:'Choose an image (JPG or PNG) or a PDF under 5 MB.',e_need:'Please fill in the required fields.',
  device_limit:'Your account reached its device limit. Contact your tutor to reset.',disabled:'Your account is disabled. Contact your tutor.',
  no_access:'This lesson is not enabled for your account.',device_not_allowed:'This device is not registered for your account. Reload the page.',loading:'Loading…',
- wm:'It carries a watermark with your name and number. Recording or sharing is prohibited.',lang:'عربي',open:'Open',qz_pass:'Passed',qz_fail:'Not yet',qz_ok:'Correct',qz_no:'Wrong',qz_yours:'Your answer',qz_right:'Correct answer',both:'Video + PDF',side:'Side by side',stack:'Stacked',with_video:'With video',split_h:'Side by side',split_v:'Stacked',code_q:'Have an activation code?',code_ph:'Enter code',code_btn:'Activate',code_ok:'Activated. You can see your lessons now.',code_bad:'The code is invalid or already used.',code_many:'Too many attempts. Try again in an hour.',k_pdf:'PDF',k_exam:'Exam',k_summary:'Summary',k_audio:'Audio',k_image:'Image',k_other:'File',check:'Check your email to confirm your account, then sign in.',none:'Not available right now.',appvid:'Videos are available in the Madar app on iPhone and iPad.',getapp:'Get the app'}
+ wm:'It carries a watermark with your name and number. Recording or sharing is prohibited.',lang:'عربي',open:'Open',qz_pass:'Passed',qz_fail:'Not yet',qz_ok:'Correct',qz_no:'Wrong',qz_yours:'Your answer',qz_right:'Correct answer',both:'Video + PDF',side:'Side by side',stack:'Stacked',with_video:'With video',split_h:'Side by side',split_v:'Stacked',code_q:'Have an activation code?',code_ph:'Enter code',code_btn:'Activate',code_ok:'Activated. You can see your lessons now.',code_bad:'The code is invalid or already used.',code_many:'Too many attempts. Try again in an hour.',k_pdf:'PDF',k_exam:'Exam',k_summary:'Summary',k_audio:'Audio',k_image:'Image',k_other:'File',check:'Check your email to confirm your account, then sign in.',forgot:'Forgot password?',fp_title:'Reset password',fp_hint:'Enter the email you signed up with and we will send you a link to set a new password.',fp_send:'Send link',fp_sent:'If this email is registered with us, a link will arrive within a few minutes. Check your Spam folder too.',fp_wait:'Wait a minute and try again.',fp_back:'Back to sign in',e_email:'This email address is not valid.',none:'Not available right now.',appvid:'Videos are available in the Madar app on iPhone and iPad.',getapp:'Get the app'}
 };
 let lang='ar';try{lang=localStorage.getItem('lang')||'ar'}catch(e){}
 const t=k=>TX[lang][k]||k;
@@ -141,7 +143,22 @@ function toE164(raw,country){
   return v&&/^\+[1-9]\d{7,14}$/.test(v)?v:null;
 }
 
+// نتيجة "نسيت كلمة السر": أي رد من السيرفر غير كتر الطلبات بيطلّع نفس الرسالة (ما نكشفش التسجيل)
+function resetOutcome(err){
+  if(!err)return 'sent';
+  const code=String(err.code||'').toLowerCase(),m=String(err.message||'').toLowerCase();
+  if(code.includes('rate_limit')||String(err.status)==='429'||m.includes('rate limit')||m.includes('only request this after'))return 'wait';
+  if(code==='email_address_invalid'||code==='validation_failed')return 'bad';
+  if(err.name==='AuthRetryableFetchError'||err instanceof TypeError)return 'failed';
+  return 'sent';
+}
 function authView(){
+  if(S.forgot)return `<div class="center"><h1 style="font-size:2rem">${t('app')}</h1><p class="mut">${t('tag')}</p></div>
+  <div class="card"><h2 style="margin-top:0">${t('fp_title')}</h2>${S.msg?`<div class="msg">${esc(S.msg)}</div>`:`<p class="mut">${t('fp_hint')}</p><form id="ff">
+  <label>${t('email')}</label><input id="f_e" type="email" autocomplete="email" dir="ltr" value="${esc(S.email||'')}" required>
+  ${S.err?`<div class="err">${esc(S.err)}</div>`:''}
+  <button class="btn" style="width:100%" ${S.busy?'disabled':''}>${t('fp_send')}</button></form>`}
+  <p class="center"><a href="#" data-act="forgot">${t('fp_back')}</a></p></div>`;
   return `<div class="center"><h1 style="font-size:2rem">${t('app')}</h1><p class="mut">${t('tag')}</p></div>
   <div class="card"><form id="af">
   ${S.signup?`<label>${t('name')}</label><input id="a_n" autocomplete="name" value="${esc(S.nm||'')}" required>
@@ -149,6 +166,7 @@ function authView(){
   <small class="mut phnote">${t('ph_note')}</small>`:''}
   <label>${t('email')}</label><input id="a_e" type="email" autocomplete="email" value="${esc(S.email||'')}" required>
   <label>${t('pass')}</label><input id="a_w" type="password" autocomplete="${S.signup?'new-password':'current-password'}" minlength="6" required>
+  ${S.signup?'':`<p style="margin:-4px 0 10px;text-align:end"><a href="#" data-act="forgot">${t('forgot')}</a></p>`}
   ${S.err?`<div class="err">${esc(S.err)}</div>`:''}${S.msg?`<div class="msg">${esc(S.msg)}</div>`:''}
   <button class="btn" style="width:100%" ${S.busy?'disabled':''}>${S.signup?t('signup'):t('signin')}</button></form>
   <p class="center"><a href="#" data-act="toggle">${S.signup?t('haveacc'):t('noacc')}</a></p></div>`;
@@ -285,6 +303,7 @@ function render(){
 const A={
   lang(){lang=lang==='ar'?'en':'ar';try{localStorage.setItem('lang',lang)}catch(e){}render()},
   toggle(){S.signup=!S.signup;S.err='';S.msg='';render()},
+  forgot(){const e=$('#a_e')||$('#f_e');if(e&&e.value.trim())S.email=e.value.trim();S.forgot=!S.forgot;S.signup=false;S.err='';S.msg='';render()},
   async logout(){await sb.auth.signOut()},
   tab(v){S.tab=v;S.pay=null;S.err='';S.msg='';render()},
   // قرار: الفيديو ما يشتغلش على الويب (مفيش حماية من تسجيل الشاشة في المتصفح). الفيديو في التطبيق بس.
@@ -351,6 +370,15 @@ document.addEventListener('submit',async e=>{
     if(r.error){alert(t('e_generic'));return}
     S.view={result:r.data,title:S.view.title,questions:S.view.questions};render();window.scrollTo(0,0);return;
   }
+  if(e.target.id==='ff'){e.preventDefault();
+    const email=$('#f_e').value.trim();S.email=email;
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){S.err=t('e_email');return render()}
+    S.err='';S.busy=true;render();
+    let err=null;try{const r=await sb.auth.resetPasswordForEmail(email,{redirectTo:RESET_URL});err=r.error}catch(x){err=x}
+    S.busy=false;const o=resetOutcome(err);
+    if(o==='sent')S.msg=t('fp_sent');else S.err=t(o==='wait'?'fp_wait':o==='bad'?'e_email':'e_generic');
+    return render();
+  }
   if(e.target.id!=='af')return;e.preventDefault();
   const email=$('#a_e').value.trim(),pw=$('#a_w').value;
   const nm=S.signup?$('#a_n').value.trim():'';
@@ -370,7 +398,7 @@ document.addEventListener('submit',async e=>{
     if(res.error&&/database error/i.test(res.error.message||'')){
       // خطأ قاعدة بيانات عام: "الرقم مسجل" بس لو phone_available أكّد كده، غير كده رسالة عامة
       const av2=await sb.rpc('phone_available',{p_phone:ph});
-      S.busy=false;S.err=t(!av2.error&&av2.data&&av2.data.available===false?'ph_taken':'generic');return render()}
+      S.busy=false;S.err=t(!av2.error&&av2.data&&av2.data.available===false?'ph_taken':'e_generic');return render()}
   }
   else res=await sb.auth.signInWithPassword({email,password:pw});
   S.busy=false;
@@ -379,6 +407,8 @@ document.addEventListener('submit',async e=>{
   render();
 });
 (async()=>{
+  // لينك "اطلب لينك جديد" من reset.html
+  if(location.hash==='#forgot'){S.forgot=true;history.replaceState(null,'',location.pathname+location.search)}
   const {data:{session}}=await sb.auth.getSession();
   S.user=session?.user||null;
   sb.auth.onAuthStateChange((ev,s)=>{const u=s?.user||null;if((u&&u.id)!==(S.user&&S.user.id)){S.user=u;S.tab='lessons';boot()}});
