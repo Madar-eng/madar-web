@@ -395,7 +395,7 @@ const A={
      <div class="acts"><button class="btn" data-a="addfile" data-v="${lid}">إضافة ملف</button><button class="btn ghost" data-a="close">إغلاق</button></div>`);
   },
   addfile(lid){
-    formModal('إضافة ملف للدرس',[{k:'kind',l:'النوع',o:Object.entries(KIND)},{k:'title_ar',l:'العنوان بالعربي',r:1},{k:'title_en',l:'العنوان بالإنجليزي (اختياري)'},
+    formModal('إضافة ملف للدرس',[{k:'kind',l:'النوع',o:Object.entries(KIND)},{k:'title_ar',l:'العنوان بالعربية',r:1},{k:'title_en',l:'العنوان بالإنجليزية (اختياري)'},
      {k:'file',l:'الملف (حتى 50 ميغابايت)',t:'file',r:1,a:'application/pdf,image/*,audio/*'}],'رفع',async v=>{
       const f=v.file;if(!f||!f.size)throw new Error('يُرجى اختيار ملف');if(f.size>50*1024*1024)throw new Error('حجم الملف أكبر من 50 ميغابايت');
       const ext=(f.name.split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,5)||'bin';
@@ -442,7 +442,7 @@ const A={
   },
   editcourse(id){
     const c=S.courses.find(x=>x.id===id);
-    formModal('تعديل المادة',[{k:'code',l:'الكود',d:c.code||''},{k:'title_ar',l:'الاسم بالعربي',r:1,d:c.title_ar||''},{k:'title_en',l:'الاسم بالإنجليزي',r:1,d:c.title_en||''},
+    formModal('تعديل المادة',[{k:'code',l:'الكود',d:c.code||''},{k:'title_ar',l:'الاسم بالعربية',r:1,d:c.title_ar||''},{k:'title_en',l:'الاسم بالإنجليزية',r:1,d:c.title_en||''},
      {k:'instructor',l:'الدكتور',d:c.instructor||''},{k:'cover_url',l:'رابط صورة الغلاف',d:c.cover_url||''},{k:'sort',l:'الترتيب',t:'number',d:c.sort_order}],'حفظ',async v=>{
       await ok(sb.from('courses').update({code:v.code||null,title_ar:v.title_ar,title_en:v.title_en,instructor:v.instructor||null,cover_url:v.cover_url||null,sort_order:parseInt(v.sort,10)||0}).eq('id',id));
       const T={monthly:['اشتراك شهر: ','1 month: '],course:['المادة كاملة: ','Full course: ']};
@@ -452,7 +452,7 @@ const A={
   },
   editlesson(id){
     const l=S.lessons.find(x=>x.id===id);
-    formModal('تعديل الدرس',[{k:'title_ar',l:'العنوان بالعربي',r:1,d:l.title_ar||''},{k:'title_en',l:'العنوان بالإنجليزي',r:1,d:l.title_en||''},
+    formModal('تعديل الدرس',[{k:'title_ar',l:'العنوان بالعربية',r:1,d:l.title_ar||''},{k:'title_en',l:'العنوان بالإنجليزية',r:1,d:l.title_en||''},
      {k:'secs',l:'المدة بالثواني',t:'number',d:l.duration_seconds||''},{k:'sort',l:'الترتيب',t:'number',d:l.sort_order}],'حفظ',async v=>{
       await ok(sb.from('lessons').update({title_ar:v.title_ar,title_en:v.title_en,duration_seconds:v.secs?parseInt(v.secs,10):null,sort_order:parseInt(v.sort,10)||0}).eq('id',id));
       await ok(sb.from('offers').update({title_ar:'درس: '+v.title_ar,title_en:'Lesson: '+v.title_en}).eq('lesson_id',id).eq('kind','lesson'));
@@ -471,7 +471,7 @@ const A={
     try{await rmLessonFiles(id);await ok(sb.from('lessons').delete().eq('id',id));closeModal();await load();render();toast('تم الحذف')}catch(e){toast(e.message)}
   },
   addcourse(){
-    formModal('مادة جديدة',[{k:'code',l:'الكود (مثل AECH 2142)'},{k:'title_ar',l:'الاسم بالعربي',r:1},{k:'title_en',l:'الاسم بالإنجليزي',r:1},{k:'instructor',l:'الدكتور (اختياري)'}],'إضافة',async v=>{
+    formModal('مادة جديدة',[{k:'code',l:'الكود (مثل AECH 2142)'},{k:'title_ar',l:'الاسم بالعربية',r:1},{k:'title_en',l:'الاسم بالإنجليزية',r:1},{k:'instructor',l:'الدكتور (اختياري)'}],'إضافة',async v=>{
       await ok(sb.from('courses').insert({code:v.code||null,title_ar:v.title_ar,title_en:v.title_en,instructor:v.instructor||null,is_published:false,sort_order:S.courses.length+1}));
       await load();render();toast('تمت الإضافة، ويمكن نشرها عند الجاهزية');
     });
@@ -507,7 +507,7 @@ const A={
   },
   addlesson(){
     if(!S.courses.length)return toast('يُرجى إضافة مادة أولًا');
-    formModal('درس جديد',[{k:'course',l:'المادة',o:S.courses.map(c=>[c.id,c.title_ar||c.title_en])},{k:'title_ar',l:'العنوان بالعربي',r:1},{k:'title_en',l:'العنوان بالإنجليزي',r:1},
+    formModal('درس جديد',[{k:'course',l:'المادة',o:S.courses.map(c=>[c.id,c.title_ar||c.title_en])},{k:'title_ar',l:'العنوان بالعربية',r:1},{k:'title_en',l:'العنوان بالإنجليزية',r:1},
      {k:'src',l:'مصدر الفيديو',o:SRC},{k:'vid',l:'كود VdoCipher أو رابط يوتيوب',r:1},{k:'secs',l:'المدة بالثواني (اختياري)',t:'number'},{k:'pub',l:'النشر',o:[['1','منشور'],['0','مخفي']]}],'إضافة',async v=>{
       if(!ytPaidOk(v,false))return;
       const n=S.lessons.filter(l=>l.course_id===v.course).length+1;
