@@ -7,8 +7,8 @@ window.MADAR = Object.freeze({
   PRIVACY_URL: 'https://madar-eng.github.io/madar-privacy/',
   SUPPORT_URL: 'https://madar-eng.github.io/madar-support/',
   RESET_URL: 'https://madar-eng.github.io/madar-web/reset.html',
-  // يتغيّر لـ support@madareng.net بعد ما المساعد يأكّد إن Email Routing شغال
-  SUPPORT_EMAIL: 'engmadarr@gmail.com',
+  // Email Routing على Cloudflare بيحوّله لـ Gmail (اتأكد 3 ديسمبر)
+  SUPPORT_EMAIL: 'support@madareng.net',
   SUPABASE_URL: 'https://dkuxxestxjmlplhodayi.supabase.co',
   SUPABASE_KEY: 'sb_publishable_V06uZdHHbVbRrRei6jJ9XA_G-c7Eabm', // publishable: آمن في المتصفح
 });
