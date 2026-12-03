@@ -1,0 +1,5 @@
+# Cloudflare Pages (madareng.net). الترتيب مهم: أول قاعدة بتطابق هي اللي بتتنفّذ.
+/reset     /reset.html   200
+/admin     /admin.html   200
+/privacy   /privacy/     301
+/support   /support/     301

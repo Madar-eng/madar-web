@@ -1,0 +1,20 @@
+# Cloudflare Pages (madareng.net). القواعد اللي بتطابق نفس الطلب بتتجمّع.
+# صفحة يوتيوب بتاعة التطبيق مش هنا (التطبيق بيبنيها بـ loadHtmlString وأصلها kPlayerBase = madar-eng.github.io)،
+# فمفيش مسار محتاج استثناء من X-Frame-Options.
+/*
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Content-Type-Options: nosniff
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), serial=(), hid=(), interest-cohort=(), browsing-topics=(), fullscreen=(self)
+
+/admin*
+  ! Cache-Control
+  Cache-Control: no-store
+  X-Robots-Tag: noindex, nofollow
+
+/reset*
+  ! Cache-Control
+  ! Referrer-Policy
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex
