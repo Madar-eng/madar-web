@@ -8,7 +8,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#1b4dff">
-<title>كلمة سر جديدة | مدار</title>
+<title>كلمة مرور جديدة | مدار</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🪐%3C/text%3E%3C/svg%3E">
 <style>
 :root{--bg:#f5f7fb;--card:#fff;--fg:#14181f;--mut:#667085;--line:#e3e8ef;--pri:#1b4dff;--onpri:#fff;--ok:#12805c;--bad:#c01048;color-scheme:light dark}
@@ -45,16 +45,16 @@ const MIN_LEN=8;
 const sb=supabase.createClient(MADAR.SUPABASE_URL,MADAR.SUPABASE_KEY,
   {auth:{detectSessionInUrl:false,persistSession:false,autoRefreshToken:false}});
 const TX={
-ar:{app:'مدار',tag:'كورسات هندسة',lang:'English',title:'كلمة سر جديدة',checking:'بنتأكد من اللينك…',
- pass:'كلمة السر الجديدة',pass2:'اكتبها تاني للتأكيد',save:'احفظ كلمة السر',
- short:'كلمة السر لازم تكون 8 حروف أو أرقام على الأقل.',nomatch:'كلمتين السر مش زي بعض.',
- same:'كلمة السر الجديدة لازم تكون مختلفة عن القديمة.',weak:'كلمة السر ضعيفة، جرّب واحدة أطول.',
- done:'تم تغيير كلمة السر. سجّل الدخول بيها في التطبيق أو من الموقع.',open:'افتح التطبيق / ادخل من الموقع',
- expired:'اللينك ده انتهى أو اتستخدم قبل كده. اطلب لينك جديد.',again:'اطلب لينك جديد',
- noLink:'افتح الصفحة دي من لينك إيميل "نسيت كلمة السر".',
- otherDevice:'افتح اللينك على نفس الجهاز والمتصفح اللي طلبت منه، أو اطلب لينك جديد.',
- generic:'حصلت مشكلة، جرّب تاني.'},
-en:{app:'Madar Eng',tag:'Engineering Courses',lang:'عربي',title:'New password',checking:'Checking the link…',
+ar:{app:'مدار',tag:'دورات هندسية',lang:'English',title:'كلمة مرور جديدة',checking:'جارٍ التحقق من الرابط…',
+ pass:'كلمة المرور الجديدة',pass2:'تأكيد كلمة المرور',save:'حفظ كلمة المرور',
+ short:'يجب ألا تقل كلمة المرور عن 8 أحرف أو أرقام.',nomatch:'كلمتا المرور غير متطابقتين.',
+ same:'يجب أن تختلف كلمة المرور الجديدة عن القديمة.',weak:'كلمة المرور ضعيفة، يُرجى اختيار كلمة أطول.',
+ done:'تم تغيير كلمة المرور. يمكنك تسجيل الدخول بها في التطبيق أو من الموقع.',open:'فتح التطبيق / الدخول من الموقع',
+ expired:'انتهت صلاحية هذا الرابط أو سبق استخدامه. يُرجى طلب رابط جديد.',again:'طلب رابط جديد',
+ noLink:'يُرجى فتح هذه الصفحة من الرابط في رسالة «نسيت كلمة المرور».',
+ otherDevice:'يُرجى فتح الرابط على الجهاز والمتصفح نفسيهما اللذين طُلب منهما، أو طلب رابط جديد.',
+ generic:'حدثت مشكلة، يُرجى المحاولة مرة أخرى.'},
+en:{app:'Madar Eng',tag:'Engineering Courses',lang:'العربية',title:'New password',checking:'Checking the link…',
  pass:'New password',pass2:'Type it again to confirm',save:'Save password',
  short:'The password must be at least 8 characters.',nomatch:'The two passwords do not match.',
  same:'The new password must be different from the old one.',weak:'The password is too weak. Try a longer one.',
