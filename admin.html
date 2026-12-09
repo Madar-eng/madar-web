@@ -130,6 +130,9 @@ async function load(){
     sb.from('reopen_requests').select('*, student:profiles!user_id(full_name,email,phone), lesson:lessons(title_ar,title_en)').eq('status','pending').order('created_at'),
     sb.rpc('admin_risk_overview',{p_min:1}),
     sb.from('enrollment_freezes').select('*').gt('ends_at',new Date().toISOString()).order('starts_at')]);
+  // phase1: الفصول (008). من غير 008 الجدول مش موجود = S.chapters=null والجزء ده مش بيظهر
+  const [chq,lcq]=await Promise.all([sb.from('chapters').select('*').order('sort_order'),sb.from('lessons').select('id,chapter_id')]);
+  S.chapters=chq.error?null:chq.data||[];S.lessonChapter={};if(!chq.error&&!lcq.error)(lcq.data||[]).forEach(x=>S.lessonChapter[x.id]=x.chapter_id);
   S.reopens=ro.data||[];S.risks=rk.data||[];S.riskErr=!!rk.error;S.freezes=fz.data||[];
   S.reqs=r.data||[];S.profs=p.data||[];S.devs=d.data||[];S.courses=c.data||[];S.lessons=l.data||[];S.vidErr=!!lv.error;if(!lv.error){const vids={};(lv.data||[]).forEach(v=>vids[v.id]=v);S.lessons.forEach(x=>{const v=vids[x.id];x.youtube_id=v?v.youtube_id:null;x.vdocipher_video_id=v?v.vdocipher_video_id:null})}S.offers=o.data||[];S.stats=st.data||null;S.codes=cd.data||[];S.announcements=an.data||[];S.meetings=mt.data||[];S.quizzes=qz.data||[];S.cfg={};(cf.data||[]).forEach(x=>S.cfg[x.key]=x.value);
 }
@@ -216,6 +219,13 @@ function riskView(){
    <div class="acts"><button class="btn ghost sm" data-a="overview" data-v="${r.user_id}">ملف الطالب</button><button class="btn ghost sm" data-a="dismissrisk" data-v="${r.user_id}">تجاهل</button></div></div>`}).join('')||'<div class="card mut">لا يوجد طلاب لديهم إشارات خطر.</div>'}`;
 }
 
+// formModal بيختار أول خيار: الفصل الحالي أول القايمة (أو «بلا فصل» لو مالوش)
+const chOpts=(cid,sel)=>{const a=S.chapters.filter(ch=>ch.course_id===cid).map(ch=>[ch.id,ch.title_ar||ch.title_en]),none=['','بلا فصل'];
+  const i=a.findIndex(x=>x[0]===sel);return i<0?[none,...a]:[a[i],...a.filter((_,j)=>j!==i),none]};
+const chFields=ch=>[{k:'title_ar',l:'العنوان بالعربية',r:1,d:ch.title_ar||''},{k:'title_en',l:'العنوان بالإنجليزية',r:1,d:ch.title_en||''},
+  {k:'description_ar',l:'الوصف بالعربية (اختياري)',d:ch.description_ar||''},{k:'description_en',l:'الوصف بالإنجليزية (اختياري)',d:ch.description_en||''},
+  {k:'sort',l:'الترتيب',t:'number',d:ch.sort_order??0}];
+const chRow=v=>({title_ar:v.title_ar.trim(),title_en:v.title_en.trim(),description_ar:v.description_ar.trim()||null,description_en:v.description_en.trim()||null,sort_order:parseInt(v.sort,10)||0});
 function contentView(){
   return (S.vidErr?`<div class="card err">تعذّر تحميل أكواد الفيديو (admin_lesson_videos). تعديل فيديو المواضيع معطّل حتى يكتمل التحميل، حتى لا تُمسح الأكواد الحالية.</div>`:'')+`<div class="row"><h2>المحتوى والأسعار</h2><div class="acts" style="margin:0"><button class="btn sm" data-a="addcourse">مادة جديدة</button><button class="btn sm" data-a="addlesson">موضوع جديد</button></div></div>
   <div class="card row" style="align-items:center"><div><b>العلامة المائية</b><div class="mut">اللون على الفيديو والملفات · الشفافية على الفيديو فقط (الملفات ثابتة 0.3)</div></div>
@@ -226,13 +236,25 @@ function contentView(){
     return `<div class="card">${c.cover_url?`<img src="${esc(c.cover_url)}" alt="" style="width:100%;max-height:150px;object-fit:cover;border-radius:10px;margin-bottom:8px">`:''}<div class="row"><div><div class="big">${esc(c.title_ar||c.title_en)}</div><div class="mut"><bdi>${esc(c.code||'')}</bdi> <bdi>${esc(c.instructor||'')}</bdi></div></div>
      <span class="acts" style="margin:0"><button class="btn ghost sm" data-a="editcourse" data-v="${c.id}">تعديل</button><button class="btn ${c.is_published?'ghost':''} sm" data-a="pubcourse" data-v="${c.id}">${c.is_published?'منشورة':'مخفية'}</button></span></div>
      ${os.map(o=>`<div class="row" style="margin-top:8px"><span>${esc(o.title_ar)}</span><button class="btn ghost sm" data-a="price" data-v="${o.id}">${money(o.price_qar)}</button></div>`).join('')}
-     ${ls.length?'<h3>المواضيع</h3>':''}
-     ${ls.map(l=>{const o=S.offers.find(x=>x.lesson_id===l.id);return `<div class="row" style="margin-top:8px;align-items:center"><span>${esc(l.title_ar||l.title_en)}</span><span class="acts" style="margin:0">
+     ${S.chapters?chaptersBlock(c,ls):`${ls.length?'<h3>المواضيع</h3>':''}${ls.map(lessonRow).join('')}`}</div>`}).join('')||'<div class="card mut">لم تُضَف أي مادة بعد.</div>'}`;
+}
+function lessonRow(l){const o=S.offers.find(x=>x.lesson_id===l.id);return `<div class="row" style="margin-top:8px;align-items:center"><span>${esc(l.title_ar||l.title_en)}</span><span class="acts" style="margin:0">
        ${o?`<button class="btn ghost sm" data-a="price" data-v="${o.id}">${money(o.price_qar)}</button>`:''}
        <button class="btn ghost sm" data-a="editlesson" data-v="${l.id}">تعديل</button>
        <button class="btn ghost sm" data-a="editvideo" data-v="${l.id}">الفيديو</button>
        <button class="btn ghost sm" data-a="files" data-v="${l.id}">الملفات</button>
-       <button class="btn ${l.is_published?'ghost':''} sm" data-a="publesson" data-v="${l.id}">${l.is_published?'منشور':'مخفي'}</button></span></div>`}).join('')}</div>`}).join('')||'<div class="card mut">لم تُضَف أي مادة بعد.</div>'}`;
+       <button class="btn ${l.is_published?'ghost':''} sm" data-a="publesson" data-v="${l.id}">${l.is_published?'منشور':'مخفي'}</button></span></div>`}
+// مادة ← فصل ← موضوع: كل فصل ومواضيعه، وبعدهم المواضيع اللي من غير فصل
+function chaptersBlock(c,ls){
+  const chs=S.chapters.filter(ch=>ch.course_id===c.id);
+  const inCh=id=>ls.filter(l=>S.lessonChapter[l.id]===id);
+  const none=ls.filter(l=>!S.lessonChapter[l.id]||!chs.some(ch=>ch.id===S.lessonChapter[l.id]));
+  return `<div class="row" style="margin-top:12px"><h3 style="margin:0">الفصول والمواضيع</h3><button class="btn ghost sm" data-a="addchapter" data-v="${c.id}">فصل جديد</button></div>
+   ${chs.map(ch=>`<div style="margin-top:12px;border-top:1px solid #e5e7eb;padding-top:8px"><div class="row" style="align-items:center"><b>${esc(ch.title_ar||ch.title_en)}</b><span class="acts" style="margin:0">
+     <button class="btn ghost sm" data-a="editchapter" data-v="${ch.id}">تعديل</button>
+     <button class="btn ${ch.is_published?'ghost':''} sm" data-a="pubchapter" data-v="${ch.id}">${ch.is_published?'منشور':'مخفي'}</button></span></div>
+     ${inCh(ch.id).map(lessonRow).join('')||'<div class="mut" style="margin-top:6px">لا توجد مواضيع في هذا الفصل بعد.</div>'}</div>`).join('')}
+   ${none.length?`<div style="margin-top:12px;border-top:1px solid #e5e7eb;padding-top:8px"><b>${chs.length?'بلا فصل':'المواضيع'}</b>${none.map(lessonRow).join('')}</div>`:''}`;
 }
 
 function homeView(){
@@ -453,8 +475,11 @@ const A={
   editlesson(id){
     const l=S.lessons.find(x=>x.id===id);
     formModal('تعديل الموضوع',[{k:'title_ar',l:'العنوان بالعربية',r:1,d:l.title_ar||''},{k:'title_en',l:'العنوان بالإنجليزية',r:1,d:l.title_en||''},
-     {k:'secs',l:'المدة بالثواني',t:'number',d:l.duration_seconds||''},{k:'sort',l:'الترتيب',t:'number',d:l.sort_order}],'حفظ',async v=>{
-      await ok(sb.from('lessons').update({title_ar:v.title_ar,title_en:v.title_en,duration_seconds:v.secs?parseInt(v.secs,10):null,sort_order:parseInt(v.sort,10)||0}).eq('id',id));
+     {k:'secs',l:'المدة بالثواني',t:'number',d:l.duration_seconds||''},{k:'sort',l:'الترتيب',t:'number',d:l.sort_order},
+     ...(S.chapters?[{k:'chapter',l:'الفصل',o:chOpts(l.course_id,S.lessonChapter[id])}]:[])],'حفظ',async v=>{
+      const up={title_ar:v.title_ar,title_en:v.title_en,duration_seconds:v.secs?parseInt(v.secs,10):null,sort_order:parseInt(v.sort,10)||0};
+      if(S.chapters)up.chapter_id=v.chapter||null;
+      await ok(sb.from('lessons').update(up).eq('id',id));
       await ok(sb.from('offers').update({title_ar:'موضوع: '+v.title_ar,title_en:'Topic: '+v.title_en}).eq('lesson_id',id).eq('kind','lesson'));
       await load();render();toast('تم الحفظ');
     },`<button type="button" class="btn bad" data-a="dellesson" data-v="${id}">حذف الموضوع</button>`);
@@ -504,6 +529,29 @@ const A={
   },
   genquiz(id){
     formModal('توليد أسئلة من PDF',[{k:'pdf',l:'ملف PDF',t:'file',r:1,a:'application/pdf'},{k:'count',l:'عدد الأسئلة',t:'number',d:'10',r:1}],'توليد',async v=>{const f=v.pdf;if(!f||f.type!=='application/pdf')throw new Error('يُرجى اختيار ملف PDF');const ab=await f.arrayBuffer();const pdf=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');const doc=await pdf.getDocument({data:ab}).promise;let text='';for(let i=1;i<=doc.numPages;i++){const p=await doc.getPage(i);const c=await p.getTextContent();text+=c.items.map(x=>x.str).join(' ')+'\n'};const res=await sb.functions.invoke('generate-mcq-from-pdf',{body:{quiz_id:id,pdf_text:text,count:parseInt(v.count,10)||10}});if(res.error)throw res.error;await load();render();toast(`تم توليد ${arCount(res.data?.count||0,'سؤال','سؤالين','أسئلة','سؤالًا')}`)});
+  },
+  addchapter(cid){
+    const n=S.chapters.filter(ch=>ch.course_id===cid).length+1;
+    formModal('فصل جديد',chFields({sort_order:n}),'إضافة',async v=>{
+      await ok(sb.from('chapters').insert({course_id:cid,...chRow(v)}));
+      await load();render();toast('تمت إضافة الفصل. يظهر للطلاب بعد نشره.');
+    });
+  },
+  editchapter(id){
+    const ch=S.chapters.find(x=>x.id===id);
+    formModal('تعديل الفصل',chFields(ch),'حفظ',async v=>{
+      await ok(sb.from('chapters').update(chRow(v)).eq('id',id));
+      await load();render();toast('تم الحفظ');
+    },`<button type="button" class="btn bad" data-a="delchapter" data-v="${id}">حذف الفصل</button>`);
+  },
+  async pubchapter(id){
+    const ch=S.chapters.find(x=>x.id===id);
+    try{await ok(sb.from('chapters').update({is_published:!ch.is_published}).eq('id',id));await load();render()}catch(x){toast(x.message)}
+  },
+  async delchapter(id){
+    const ch=S.chapters.find(x=>x.id===id);
+    if(!confirm(`حذف الفصل «${ch.title_ar||ch.title_en}»؟ تبقى مواضيعه في المادة بلا فصل، وتُحذف اشتراكات الفصل وملفاته.`))return;
+    try{await ok(sb.from('chapters').delete().eq('id',id));closeModal();await load();render();toast('تم حذف الفصل')}catch(x){toast(x.message)}
   },
   addlesson(){
     if(!S.courses.length)return toast('يُرجى إضافة مادة أولًا');
