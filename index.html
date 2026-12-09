@@ -60,27 +60,27 @@ const {SITE_URL,PRIVACY_URL,SUPPORT_URL,RESET_URL,SUPPORT_EMAIL}=window.MADAR;
 const sb = supabase.createClient(MADAR.SUPABASE_URL,MADAR.SUPABASE_KEY);
 const TX = {
 ar:{app:'مدار',tag:'دورات هندسية',signin:'تسجيل الدخول',signup:'إنشاء حساب',email:'البريد الإلكتروني',pass:'كلمة المرور',name:'الاسم الكامل',phone:'رقم الهاتف',ph_note:'سيظهر هذا الرقم على الفيديوهات والملفات كعلامة مائية.',ph_need:'يُرجى إدخال رقم الهاتف',ph_bad:'الرقم غير صحيح للدولة المختارة',ph_taken:'رقم الهاتف هذا مسجّل بحساب آخر.',country:'الدولة',
- noacc:'ليس لديك حساب؟ إنشاء حساب',haveacc:'لديك حساب؟ تسجيل الدخول',out:'خروج',lessons:'دروسي',buy:'الاشتراك',reqs:'طلباتي',learning:'التعلّم',announcements:'الإعلانات',meetings:'اللقاءات',quizzes:'الاختبارات',start:'بدء الاختبار',no_learning:'لا توجد تحديثات حاليًا',
- nolessons:'لا توجد دروس مفعّلة لحسابك بعد. يمكن الاختيار من تبويب «الاشتراك».',back:'رجوع',min:'دقيقة',qar:'ريال',
- monthly:'اشتراك شهري',course:'مادة كاملة',lesson:'درس واحد',pay:'الدفع الآن',alias:'التحويل عبر فوري إلى الاسم:',copy:'نسخ',copied:'تم النسخ',
+ noacc:'ليس لديك حساب؟ إنشاء حساب',haveacc:'لديك حساب؟ تسجيل الدخول',out:'خروج',lessons:'مواضيعي',buy:'الاشتراك',reqs:'طلباتي',learning:'التعلّم',announcements:'الإعلانات',meetings:'اللقاءات',quizzes:'الاختبارات',start:'بدء الاختبار',no_learning:'لا توجد تحديثات حاليًا',
+ nolessons:'لا توجد مواضيع مفعّلة لحسابك بعد. يمكن الاختيار من تبويب «الاشتراك».',back:'رجوع',min:'دقيقة',qar:'ريال',
+ monthly:'اشتراك شهري',course:'مادة كاملة',lesson:'موضوع واحد',pay:'الدفع الآن',alias:'التحويل عبر فوري إلى الاسم:',copy:'نسخ',copied:'تم النسخ',
  amount:'المبلغ',sender:'الاسم المستخدم في التحويل',receipt:'صورة إيصال التحويل',send:'إرسال الإيصال',sent:'تم إرسال طلبك. سيتم التفعيل بعد مراجعة الإيصال.',
  pending:'قيد المراجعة',approved:'تم التفعيل',rejected:'مرفوض',noreq:'لا توجد طلبات.',reason:'السبب',
  del:'حذف الحساب',delq:'سيتم حذف حسابك وبياناتك نهائيًا، ولا يمكن التراجع عن ذلك. هل تريد المتابعة؟',
  e_generic:'حدث خطأ، يُرجى المحاولة مرة أخرى.',q_empty:'لا توجد أسئلة في هذا الاختبار بعد.',e_file:'يُرجى اختيار صورة (JPG أو PNG) أو ملف PDF بحجم أقل من 5 ميغابايت.',e_need:'يُرجى إكمال البيانات المطلوبة.',
  device_limit:'تم الوصول إلى الحد الأقصى من الأجهزة لحسابك. يُرجى التواصل مع المدرّس لفك الربط.',disabled:'حسابك موقوف. يُرجى التواصل مع المدرّس.',
- no_access:'هذا الدرس غير مفعّل لحسابك.',device_not_allowed:'هذا الجهاز غير مسجّل لحسابك. يُرجى إعادة تحميل الصفحة.',loading:'جارٍ التحميل…',
- wm:'يحمل علامة مائية باسمك ورقمك. يُمنع التسجيل أو المشاركة.',lang:'English',open:'فتح',qz_pass:'ناجح',qz_fail:'غير ناجح',qz_ok:'صحيح',qz_no:'خطأ',qz_yours:'إجابتك',qz_right:'الإجابة الصحيحة',both:'فيديو + PDF',side:'جنبًا إلى جنب',stack:'أحدهما فوق الآخر',with_video:'مع الفيديو',split_h:'عرض أفقي',split_v:'عرض رأسي',code_q:'هل لديك كود تفعيل؟',code_ph:'أدخل الكود',code_btn:'تفعيل',code_ok:'تم التفعيل. يمكنك مشاهدة دروسك الآن.',code_bad:'الكود غير صحيح أو مستخدم من قبل.',code_many:'محاولات كثيرة. يُرجى المحاولة بعد ساعة.',k_pdf:'PDF',k_exam:'اختبار',k_summary:'ملخص',k_audio:'صوتي',k_image:'صورة',k_other:'ملف',check:'يُرجى التحقق من بريدك الإلكتروني لتأكيد الحساب، ثم تسجيل الدخول.',privacy:'سياسة الخصوصية',support:'الدعم',forgot:'نسيت كلمة المرور؟',fp_title:'استعادة كلمة المرور',fp_hint:'يُرجى إدخال البريد الإلكتروني المسجّل، وسيصلك رابط لتعيين كلمة مرور جديدة.',fp_send:'إرسال الرابط',fp_sent:'إذا كان هذا البريد مسجّلًا لدينا، فسيصلك رابط خلال دقائق. يُرجى التحقق من مجلد البريد غير المرغوب فيه أيضًا.',fp_wait:'يُرجى الانتظار دقيقة ثم المحاولة مرة أخرى.',fp_back:'العودة إلى تسجيل الدخول',e_email:'البريد الإلكتروني غير صحيح.',none:'غير متاح حاليًا.',appvid:'الفيديوهات متاحة في تطبيق مدار على الآيفون والآيباد.',getapp:'تنزيل التطبيق'},
+ no_access:'هذا الموضوع غير مفعّل لحسابك.',device_not_allowed:'هذا الجهاز غير مسجّل لحسابك. يُرجى إعادة تحميل الصفحة.',loading:'جارٍ التحميل…',
+ wm:'يحمل علامة مائية باسمك ورقمك. يُمنع التسجيل أو المشاركة.',lang:'English',open:'فتح',qz_pass:'ناجح',qz_fail:'غير ناجح',qz_ok:'صحيح',qz_no:'خطأ',qz_yours:'إجابتك',qz_right:'الإجابة الصحيحة',both:'فيديو + PDF',side:'جنبًا إلى جنب',stack:'أحدهما فوق الآخر',with_video:'مع الفيديو',split_h:'عرض أفقي',split_v:'عرض رأسي',code_q:'هل لديك كود تفعيل؟',code_ph:'أدخل الكود',code_btn:'تفعيل',code_ok:'تم التفعيل. يمكنك مشاهدة مواضيعك الآن.',code_bad:'الكود غير صحيح أو مستخدم من قبل.',code_many:'محاولات كثيرة. يُرجى المحاولة بعد ساعة.',k_pdf:'PDF',k_exam:'اختبار',k_summary:'ملخص',k_audio:'صوتي',k_image:'صورة',k_other:'ملف',k_explanation:'شرح',k_slides:'عرض تقديمي',k_formula:'قوانين',k_sheet:'ورقة تمارين',k_assignment:'واجب',k_lab:'معمل',k_solution:'حل',k_flashcards:'بطاقات مراجعة',ch_files:'ملفات الفصل',general:'مواضيع عامة',ch_locked:'هذا الفصل غير مفعّل لحسابك.',free:'مجاني',check:'يُرجى التحقق من بريدك الإلكتروني لتأكيد الحساب، ثم تسجيل الدخول.',privacy:'سياسة الخصوصية',support:'الدعم',forgot:'نسيت كلمة المرور؟',fp_title:'استعادة كلمة المرور',fp_hint:'يُرجى إدخال البريد الإلكتروني المسجّل، وسيصلك رابط لتعيين كلمة مرور جديدة.',fp_send:'إرسال الرابط',fp_sent:'إذا كان هذا البريد مسجّلًا لدينا، فسيصلك رابط خلال دقائق. يُرجى التحقق من مجلد البريد غير المرغوب فيه أيضًا.',fp_wait:'يُرجى الانتظار دقيقة ثم المحاولة مرة أخرى.',fp_back:'العودة إلى تسجيل الدخول',e_email:'البريد الإلكتروني غير صحيح.',none:'غير متاح حاليًا.',appvid:'الفيديوهات متاحة في تطبيق مدار على الآيفون والآيباد.',getapp:'تنزيل التطبيق'},
 en:{app:'Madar Eng',tag:'Engineering Courses',signin:'Sign in',signup:'Create account',email:'Email',pass:'Password',name:'Full name',phone:'Phone number',ph_note:'This number will appear on videos and files as a watermark.',ph_need:'Enter your phone number',ph_bad:'This number is not valid for the selected country',ph_taken:'This number is already used by another account',country:'Country',
- noacc:'No account? Create one',haveacc:'Have an account? Sign in',out:'Sign out',lessons:'My lessons',buy:'Subscribe',reqs:'My requests',learning:'Learning',announcements:'Announcements',meetings:'Live meetings',quizzes:'Quizzes',start:'Start quiz',no_learning:'No updates yet',
- nolessons:'No lessons are enabled for your account yet. Choose from the “Subscribe” tab.',back:'Back',min:'min',qar:'QAR',
- monthly:'Monthly access',course:'Full course',lesson:'Single lesson',pay:'Pay now',alias:'Transfer via Fawran to the name:',copy:'Copy',copied:'Copied',
+ noacc:'No account? Create one',haveacc:'Have an account? Sign in',out:'Sign out',lessons:'My topics',buy:'Subscribe',reqs:'My requests',learning:'Learning',announcements:'Announcements',meetings:'Live meetings',quizzes:'Quizzes',start:'Start quiz',no_learning:'No updates yet',
+ nolessons:'No topics are enabled for your account yet. Choose from the “Subscribe” tab.',back:'Back',min:'min',qar:'QAR',
+ monthly:'Monthly access',course:'Full course',lesson:'Single topic',pay:'Pay now',alias:'Transfer via Fawran to the name:',copy:'Copy',copied:'Copied',
  amount:'Amount',sender:'Name you transferred from',receipt:'Transfer receipt image',send:'Send receipt',sent:'Your request was sent. Access is enabled after the receipt is reviewed.',
  pending:'Pending review',approved:'Activated',rejected:'Rejected',noreq:'No requests.',reason:'Reason',
  del:'Delete account',delq:'Your account and data will be permanently deleted. Are you sure?',
  e_generic:'Something went wrong. Try again.',q_empty:'This quiz has no questions yet.',e_file:'Choose an image (JPG or PNG) or a PDF under 5 MB.',e_need:'Please fill in the required fields.',
  device_limit:'Your account reached its device limit. Contact your tutor to reset.',disabled:'Your account is disabled. Contact your tutor.',
- no_access:'This lesson is not enabled for your account.',device_not_allowed:'This device is not registered for your account. Reload the page.',loading:'Loading…',
- wm:'It carries a watermark with your name and number. Recording or sharing is prohibited.',lang:'العربية',open:'Open',qz_pass:'Passed',qz_fail:'Not yet',qz_ok:'Correct',qz_no:'Wrong',qz_yours:'Your answer',qz_right:'Correct answer',both:'Video + PDF',side:'Side by side',stack:'Stacked',with_video:'With video',split_h:'Side by side',split_v:'Stacked',code_q:'Have an activation code?',code_ph:'Enter code',code_btn:'Activate',code_ok:'Activated. You can see your lessons now.',code_bad:'The code is invalid or already used.',code_many:'Too many attempts. Try again in an hour.',k_pdf:'PDF',k_exam:'Exam',k_summary:'Summary',k_audio:'Audio',k_image:'Image',k_other:'File',check:'Check your email to confirm your account, then sign in.',privacy:'Privacy policy',support:'Support',forgot:'Forgot password?',fp_title:'Reset password',fp_hint:'Enter the email you signed up with and we will send you a link to set a new password.',fp_send:'Send link',fp_sent:'If this email is registered with us, a link will arrive within a few minutes. Check your Spam folder too.',fp_wait:'Wait a minute and try again.',fp_back:'Back to sign in',e_email:'This email address is not valid.',none:'Not available right now.',appvid:'Videos are available in the Madar app on iPhone and iPad.',getapp:'Get the app'}
+ no_access:'This topic is not enabled for your account.',device_not_allowed:'This device is not registered for your account. Reload the page.',loading:'Loading…',
+ wm:'It carries a watermark with your name and number. Recording or sharing is prohibited.',lang:'العربية',open:'Open',qz_pass:'Passed',qz_fail:'Not yet',qz_ok:'Correct',qz_no:'Wrong',qz_yours:'Your answer',qz_right:'Correct answer',both:'Video + PDF',side:'Side by side',stack:'Stacked',with_video:'With video',split_h:'Side by side',split_v:'Stacked',code_q:'Have an activation code?',code_ph:'Enter code',code_btn:'Activate',code_ok:'Activated. You can see your topics now.',code_bad:'The code is invalid or already used.',code_many:'Too many attempts. Try again in an hour.',k_pdf:'PDF',k_exam:'Exam',k_summary:'Summary',k_audio:'Audio',k_image:'Image',k_other:'File',k_explanation:'Explanation',k_slides:'Slides',k_formula:'Formulas',k_sheet:'Sheet',k_assignment:'Assignment',k_lab:'Lab',k_solution:'Solution',k_flashcards:'Flashcards',ch_files:'Chapter files',general:'General topics',ch_locked:'This chapter is not enabled for your account.',free:'Free',check:'Check your email to confirm your account, then sign in.',privacy:'Privacy policy',support:'Support',forgot:'Forgot password?',fp_title:'Reset password',fp_hint:'Enter the email you signed up with and we will send you a link to set a new password.',fp_send:'Send link',fp_sent:'If this email is registered with us, a link will arrive within a few minutes. Check your Spam folder too.',fp_wait:'Wait a minute and try again.',fp_back:'Back to sign in',e_email:'This email address is not valid.',none:'Not available right now.',appvid:'Videos are available in the Madar app on iPhone and iPad.',getapp:'Get the app'}
 };
 let lang='ar';try{lang=localStorage.getItem('lang')||'ar'}catch(e){}
 const t=k=>TX[lang][k]||k;
@@ -125,7 +125,13 @@ async function loadAll(){
     sb.from('quizzes').select('*,course:courses(title_ar,title_en),lesson:lessons(title_ar,title_en)').eq('status','published').order('created_at',{ascending:false})]);
   S.courses=c.data||[];S.lessons=l.data||[];S.offers=o.data||[];S.reqs=q.data||[];S.files=fl.data||[];S.announcements=an.data||[];S.meetings=mt.data||[];S.quizzes=qz.data||[];
   S.cfg={};(s.data||[]).forEach(x=>S.cfg[x.key]=x.value);
+  // phase1: مادة ← فصل ← موضوع (get_course_outline من 008). الإنتاج من غير 008 = PGRST202 = العرض القديم.
+  S.outline={};
+  const os=await Promise.all(S.courses.map(c=>sb.rpc('get_course_outline',{p_course:c.id})));
+  os.forEach((r,i)=>{if(!r.error&&r.data)S.outline[S.courses[i].id]=r.data});
 }
+const nTopics=n=>lang==='ar'?arCount(n,'موضوع','موضوعان','مواضيع','موضوعًا'):n+' topic'+(n===1?'':'s');
+const outlineEmpty=o=>!(o.no_chapter||[]).length&&(o.chapters||[]).every(ch=>!(ch.topics||[]).length&&!(ch.files||[]).length);
 
 // الدول: الكود من libphonenumber والاسم من المتصفح (Intl.DisplayNames). قطر الافتراضي.
 function countryOpts(sel){
@@ -179,15 +185,44 @@ function authView(){
   <p class="center"><a href="#" data-act="toggle">${S.signup?t('haveacc'):t('noacc')}</a></p></div>`;
 }
 
+function topicRow(l,i,locked){
+  const meta=[l.duration_seconds?nMin(Math.round(l.duration_seconds/60)):'',l.free_preview?t('free'):''].filter(Boolean).join(' • ');
+  return `<div class="row" style="margin-top:10px"><span>${i+1}. ${esc(pick(l,'title'))}${meta?` <span class="mut">(${meta})</span>`:''}</span>
+    <span style="display:flex;gap:6px">${locked?`<button class="btn ghost sm" data-act="locked" data-v="no_access" title="${esc(t('no_access'))}">🔒</button>`:`<button class="btn sm" data-act="play" data-v="${l.id}">▶</button>`}</span></div>
+    ${locked?'':S.files.filter(f=>f.lesson_id===l.id).map(fileRow).join('')}`;
+}
+function fileRow(f){
+  return `<div class="row" style="margin-top:4px;padding-inline-start:16px"><span class="mut">${t('k_'+f.kind)}: ${esc(pick(f,'title'))}</span><span style="display:flex;gap:6px"><button class="btn ghost sm" data-act="openfile" data-v="${esc(f.storage_path)}">${t('open')}</button></span></div>`;
+}
+// ملف فصل: العنوان من الهيكل، ومكان الملف من lesson_files (RLS بترجّع المسموح بس)
+function chFileRow(f){
+  const row=S.files.find(x=>x.id===f.id);
+  if(f.locked)return `<div class="row" style="margin-top:4px;padding-inline-start:16px"><span class="mut">${t('k_'+f.kind)}: ${esc(pick(f,'title'))}</span><button class="btn ghost sm" data-act="locked" data-v="ch_locked">🔒</button></div>`;
+  return row&&row.storage_path?fileRow(row):`<div class="row" style="margin-top:4px;padding-inline-start:16px"><span class="mut">${t('k_'+f.kind)}: ${esc(pick(f,'title'))}</span></div>`;
+}
+function chapterBlock(ch){
+  const desc=pick(ch,'description');
+  return `<div style="margin-top:16px;border-top:1px solid #e5e7eb;padding-top:10px"><div class="row"><b>${esc(pick(ch,'title'))}</b>${ch.locked?`<button class="btn ghost sm" data-act="locked" data-v="ch_locked" title="${esc(t('ch_locked'))}">🔒</button>`:''}</div>
+    <div class="mut">${esc([desc,nTopics((ch.topics||[]).length)].filter(Boolean).join(' • '))}</div>
+    ${(ch.files||[]).length?`<div style="margin-top:6px"><span class="mut">${t('ch_files')}</span>${ch.files.map(chFileRow).join('')}</div>`:''}
+    ${(ch.topics||[]).map((l,i)=>topicRow(l,i,l.locked)).join('')}</div>`;
+}
+function courseHead(c){
+  return `${c.cover_url?`<img src="${esc(c.cover_url)}" alt="" style="width:100%;max-height:180px;object-fit:cover;border-radius:10px;margin-bottom:8px">`:''}<b>${esc(pick(c,'title'))}</b><div class="mut">${esc([c.code,c.instructor].filter(Boolean).join(' • '))}</div>`;
+}
 function lessonsView(){
-  if(!S.lessons.length)return `<div class="card mut center">${t('nolessons')}</div>`;
+  const has=c=>{const o=S.outline[c.id];return o?!outlineEmpty(o):S.lessons.some(l=>l.course_id===c.id)};
+  if(!S.courses.some(has))return `<div class="card mut center">${t('nolessons')}</div>`;
   return S.courses.map(c=>{
+    if(!has(c))return '';
+    const o=S.outline[c.id];
+    if(o){
+      const chs=o.chapters||[], nc=o.no_chapter||[];
+      return `<div class="card">${courseHead(c)}${chs.map(chapterBlock).join('')}
+        ${nc.length?`${chs.length?`<div style="margin-top:16px;border-top:1px solid #e5e7eb;padding-top:10px"><b>${t('general')}</b></div>`:''}${nc.map((l,i)=>topicRow(l,i,l.locked)).join('')}`:''}</div>`;
+    }
     const ls=S.lessons.filter(l=>l.course_id===c.id);
-    if(!ls.length)return '';
-    return `<div class="card">${c.cover_url?`<img src="${esc(c.cover_url)}" alt="" style="width:100%;max-height:180px;object-fit:cover;border-radius:10px;margin-bottom:8px">`:''}<b>${esc(pick(c,'title'))}</b><div class="mut">${esc([c.code,c.instructor].filter(Boolean).join(' • '))}</div>
-    ${ls.map((l,i)=>`<div class="row" style="margin-top:10px"><span>${i+1}. ${esc(pick(l,'title'))}${l.duration_seconds?` <span class="mut">(${nMin(Math.round(l.duration_seconds/60))})</span>`:''}</span>
-    <span style="display:flex;gap:6px"><button class="btn sm" data-act="play" data-v="${l.id}">▶</button></span></div>
-    ${S.files.filter(f=>f.lesson_id===l.id).map(f=>`<div class="row" style="margin-top:4px;padding-inline-start:16px"><span class="mut">${t('k_'+f.kind)}: ${esc(pick(f,'title'))}</span><span style="display:flex;gap:6px"><button class="btn ghost sm" data-act="openfile" data-v="${esc(f.storage_path)}">${t('open')}</button></span></div>`).join('')}`).join('')}</div>`;
+    return `<div class="card">${courseHead(c)}${ls.map((l,i)=>topicRow(l,i,false)).join('')}</div>`;
   }).join('');
 }
 
@@ -315,6 +350,7 @@ const A={
   tab(v){S.tab=v;S.pay=null;S.err='';S.msg='';render()},
   // قرار: الفيديو ما يشتغلش على الويب (مفيش حماية من تسجيل الشاشة في المتصفح). الفيديو في التطبيق بس.
   play(id){S.view={novideo:true};render()},
+  locked(k){alert(t(k))},   // موضوع أو فصل مقفول
   closeplayer(){
     if((document.fullscreenElement||document.webkitFullscreenElement)&&(document.exitFullscreen||document.webkitExitFullscreen)){try{(document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(e){}}
     document.body.style.overflow='';
