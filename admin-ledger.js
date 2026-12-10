@@ -98,7 +98,7 @@ function accRevenue() {
 async function openStatement(uid) {
   let rows; try { rows = await ok(sb.rpc('admin_statement', { p_user: uid })) } catch (e) { return toast(lerr(e.message)) }
   S.stmt = { uid, rows: rows || [] };
-  const p = S.profs.find(x => x.id === uid) || S.balances.find(x => x.user_id === uid) || {};
+  const p = S.profs.find(x => x.id === uid) || (S.balances || []).find(x => x.user_id === uid) || {};
   const name = p.full_name || p.name || p.email || '';
   const bal = rows.length ? rows[rows.length - 1].balance_after : 0;
   openModal(`<h3 style="margin-top:0">كشف حساب: ${esc(name)}</h3>
@@ -124,7 +124,7 @@ function stmtCsv() {
 
 function stmtPrint() {
   const st = S.stmt; if (!st) return;
-  const p = S.profs.find(x => x.id === st.uid) || S.balances.find(x => x.user_id === st.uid) || {};
+  const p = S.profs.find(x => x.id === st.uid) || (S.balances || []).find(x => x.user_id === st.uid) || {};
   const w = window.open('', '_blank'); if (!w) return toast('يُرجى السماح بالنوافذ المنبثقة للطباعة.');
   w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف حساب</title>
    <style>body{font-family:system-ui,sans-serif;margin:24px}table{width:100%;border-collapse:collapse;font-size:12px}td,th{border:1px solid #ccc;padding:6px;text-align:start}h1{font-size:18px}</style></head><body>
@@ -203,7 +203,7 @@ Object.assign(A, {
     });
   },
   recpay(uid) {
-    const b = S.balances.find(x => x.user_id === uid);
+    const b = (S.balances || []).find(x => x.user_id === uid);
     formModal('تسجيل دفعة', [
       { k: 'amount', l: 'المبلغ', t: 'number', r: 1, min: 0, d: b && Number(b.balance) > 0 ? b.balance : '' },
       { k: 'method', l: 'الطريقة', o: METHODS },
@@ -215,7 +215,7 @@ Object.assign(A, {
       await load(); render(); toast('تم تسجيل الدفعة');
     });
   },
-  statement(uid) { openStatement(uid) },
+  statement(uid) { return openStatement(uid) },
   stmtcsv() { stmtCsv() },
   stmtprint() { stmtPrint() },
   async reverse(id) {
@@ -245,7 +245,7 @@ Object.assign(A, {
       await load(); render(); toast('تمت إضافة الحصة');
     });
   },
-  attendance(id) { openAttendance(id) },
+  attendance(id) { return openAttendance(id) },
   attadd(uid) { keepAtt(); S.att.ids.push(uid); S.att.present[uid] = { price_qar: S.att.ses.default_price_qar, discount_percent: 0, _draft: true }; renderAttendance('') },
   async attsave() {
     keepAtt();
