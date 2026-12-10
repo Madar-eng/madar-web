@@ -1,0 +1,357 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://madareng.net/specs/import_chapters.schema.json",
+  "title": "Madar course import (chapters + topics + files)",
+  "description": "format_version 1 (DRAFT until the first successful import on staging). Single source of truth: the admin importer validates with this exact file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "format_version",
+    "course",
+    "chapters"
+  ],
+  "properties": {
+    "format": {
+      "const": "madar.course"
+    },
+    "format_version": {
+      "const": 1
+    },
+    "course": {
+      "$ref": "#/$defs/course"
+    },
+    "chapters": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/chapter"
+      }
+    },
+    "meta": {
+      "$ref": "#/$defs/meta"
+    }
+  },
+  "$defs": {
+    "external_id": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 120,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 5000
+    },
+    "course": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "external_id",
+        "code",
+        "title_ar",
+        "title_en"
+      ],
+      "properties": {
+        "external_id": {
+          "$ref": "#/$defs/external_id"
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z]{2,6} ?[0-9]{3,5}$"
+        },
+        "title_ar": {
+          "$ref": "#/$defs/title"
+        },
+        "title_en": {
+          "$ref": "#/$defs/title"
+        },
+        "instructor": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "description_ar": {
+          "$ref": "#/$defs/text"
+        },
+        "description_en": {
+          "$ref": "#/$defs/text"
+        },
+        "meta": {
+          "$ref": "#/$defs/meta"
+        }
+      }
+    },
+    "chapter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "external_id",
+        "title_ar",
+        "title_en",
+        "topics"
+      ],
+      "properties": {
+        "external_id": {
+          "$ref": "#/$defs/external_id"
+        },
+        "title_ar": {
+          "$ref": "#/$defs/title"
+        },
+        "title_en": {
+          "$ref": "#/$defs/title"
+        },
+        "description_ar": {
+          "$ref": "#/$defs/text"
+        },
+        "description_en": {
+          "$ref": "#/$defs/text"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/file"
+          }
+        },
+        "topics": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/topic"
+          }
+        },
+        "meta": {
+          "$ref": "#/$defs/meta"
+        }
+      }
+    },
+    "topic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "external_id",
+        "title_ar",
+        "title_en"
+      ],
+      "properties": {
+        "external_id": {
+          "$ref": "#/$defs/external_id"
+        },
+        "title_ar": {
+          "$ref": "#/$defs/title"
+        },
+        "title_en": {
+          "$ref": "#/$defs/title"
+        },
+        "description_ar": {
+          "$ref": "#/$defs/text"
+        },
+        "description_en": {
+          "$ref": "#/$defs/text"
+        },
+        "duration_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 36000
+        },
+        "free_preview": {
+          "type": "boolean",
+          "default": false
+        },
+        "video": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "provider",
+                "id"
+              ],
+              "properties": {
+                "provider": {
+                  "enum": [
+                    "vdocipher",
+                    "youtube"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "provider": {
+                        "const": "vdocipher"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "id": {
+                        "pattern": "^[0-9a-f]{32}$"
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "provider": {
+                        "const": "youtube"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "id": {
+                        "pattern": "^[A-Za-z0-9_-]{11}$"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/file"
+          }
+        },
+        "meta": {
+          "$ref": "#/$defs/meta"
+        },
+        "related_topics": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/external_id"
+          },
+          "description": "external_ids of topics in the same course that this topic (e.g. an exam-review video) covers."
+        }
+      }
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "external_id",
+        "path",
+        "kind",
+        "title_ar",
+        "title_en"
+      ],
+      "properties": {
+        "external_id": {
+          "$ref": "#/$defs/external_id"
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^files/([A-Za-z0-9._-]+/)*[A-Za-z0-9._-]+\\.(pdf|png|jpg|jpeg|webp|mp3|m4a)$"
+        },
+        "kind": {
+          "enum": [
+            "explanation",
+            "slides",
+            "summary",
+            "formula",
+            "sheet",
+            "assignment",
+            "lab",
+            "exam",
+            "solution",
+            "flashcards",
+            "audio",
+            "image",
+            "other"
+          ]
+        },
+        "title_ar": {
+          "$ref": "#/$defs/title"
+        },
+        "title_en": {
+          "$ref": "#/$defs/title"
+        },
+        "access": {
+          "enum": [
+            "subscribers",
+            "public"
+          ],
+          "default": "subscribers"
+        },
+        "exam_type": {
+          "enum": [
+            "quiz",
+            "midterm",
+            "final"
+          ]
+        },
+        "year": {
+          "type": "integer",
+          "minimum": 2000,
+          "maximum": 2100
+        },
+        "term": {
+          "enum": [
+            "fall",
+            "spring",
+            "summer"
+          ]
+        },
+        "meta": {
+          "$ref": "#/$defs/meta"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "exam"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "exam_type"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "exam_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "exam",
+                  "solution"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "meta": {
+      "type": "object",
+      "description": "Free-form notes for the content project (local files, captions, university...). The importer ignores it and stores nothing."
+    }
+  }
+}
