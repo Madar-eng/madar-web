@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Madar · Verification</title>
+<style>html,body{margin:0;background:transparent;font:14px system-ui,sans-serif}body{display:flex;align-items:center;justify-content:center;min-height:100vh}</style>
+</head>
+<body>
+<!--
+  Turnstile للتطبيق (TASK_phase1 §11). التطبيق بيفتح الصفحة دي في WebView (صغير أو مخفي) قبل أي طلب Auth،
+  والصفحة بتبعت النتيجة لـ JavaScriptChannel اسمه MadarCaptcha كـ JSON:
+    {"ok":true,"token":"..."}         ← نجح؛ ابعته في captchaToken
+    {"ok":false,"error":"captcha_..."} ← «تعذّر التحقق، يُرجى المحاولة مرة أخرى»
+  لو Cloudflare محتاج تفاعل، الـ widget بيظهر في نص الصفحة، فالـ WebView لازم يبقى ظاهر وقتها
+  (الصفحة بتبعت {"ok":null,"interactive":true} قبل ما يظهر، و{"ok":null,"interactive":false} بعد ما يخلص).
+  لتوكن جديد: نادِ window.madarCaptchaRetry() من التطبيق أو أعد تحميل الصفحة.
+-->
+<div id="w"></div>
+<script src="config.js"></script>
+<script>
+(function () {
+  function send(o) {
+    var m = JSON.stringify(o);
+    // بس للتطبيق (الصفحة مش بتتفتح في iframe: X-Frame-Options DENY)
+    if (window.MadarCaptcha && window.MadarCaptcha.postMessage) window.MadarCaptcha.postMessage(m);
+  }
+  var id = null;
+  function run() {
+    if (id === null) {
+      id = turnstile.render('#w', {
+        sitekey: window.MADAR.TURNSTILE_SITE_KEY,
+        appearance: 'interaction-only',
+        language: 'auto',
+        callback: function (t) { send({ ok: true, token: t }); },
+        'error-callback': function (c) { send({ ok: false, error: 'captcha_failed:' + c }); return true; },
+        'timeout-callback': function () { send({ ok: false, error: 'captcha_timeout' }); },
+        'expired-callback': function () { send({ ok: false, error: 'captcha_expired' }); },
+        'before-interactive-callback': function () { send({ ok: null, interactive: true }); },
+        'after-interactive-callback': function () { send({ ok: null, interactive: false }); }
+      });
+    } else turnstile.reset(id);
+  }
+  window.madarCaptchaRetry = function () { if (window.turnstile) run(); };
+  window.onTurnstileLoad = run;
+  var s = document.createElement('script');
+  s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileLoad';
+  s.async = true;
+  s.onerror = function () { send({ ok: false, error: 'captcha_unavailable' }); };
+  document.head.appendChild(s);
+})();
+</script>
+</body>
+</html>

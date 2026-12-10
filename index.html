@@ -52,6 +52,7 @@ select{padding:8px;border:1px solid var(--line);border-radius:10px;background:va
 <body>
 <main id="app"></main>
 <script src="config.js"></script>
+<script src="captcha.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/libphonenumber-js@1.13.17/bundle/libphonenumber-min.js" integrity="sha384-ob3yZlvngUvZo92yf/0G+j6g2byYAXaJAn30CYtPMGRVB5Af/BrgGfw4YOQaJwp1" crossorigin="anonymous"></script>
@@ -66,7 +67,7 @@ ar:{app:'مدار',tag:'دورات هندسية',signin:'تسجيل الدخول
  amount:'المبلغ',sender:'الاسم المستخدم في التحويل',receipt:'صورة إيصال التحويل',send:'إرسال الإيصال',sent:'تم إرسال طلبك. سيتم التفعيل بعد مراجعة الإيصال.',
  pending:'قيد المراجعة',approved:'تم التفعيل',rejected:'مرفوض',noreq:'لا توجد طلبات.',reason:'السبب',
  del:'حذف الحساب',delq:'سيتم حذف حسابك وبياناتك نهائيًا، ولا يمكن التراجع عن ذلك. هل تريد المتابعة؟',
- e_generic:'حدث خطأ، يُرجى المحاولة مرة أخرى.',q_empty:'لا توجد أسئلة في هذا الاختبار بعد.',e_file:'يُرجى اختيار صورة (JPG أو PNG) أو ملف PDF بحجم أقل من 5 ميغابايت.',e_need:'يُرجى إكمال البيانات المطلوبة.',
+ e_generic:'حدث خطأ، يُرجى المحاولة مرة أخرى.',e_captcha:'تعذّر التحقق، يُرجى المحاولة مرة أخرى.',q_empty:'لا توجد أسئلة في هذا الاختبار بعد.',e_file:'يُرجى اختيار صورة (JPG أو PNG) أو ملف PDF بحجم أقل من 5 ميغابايت.',e_need:'يُرجى إكمال البيانات المطلوبة.',
  device_limit:'تم الوصول إلى الحد الأقصى من الأجهزة لحسابك. يُرجى التواصل مع المدرّس لفك الربط.',disabled:'حسابك موقوف. يُرجى التواصل مع المدرّس.',
  no_access:'هذا الموضوع غير مفعّل لحسابك.',device_not_allowed:'هذا الجهاز غير مسجّل لحسابك. يُرجى إعادة تحميل الصفحة.',loading:'جارٍ التحميل…',
  wm:'يحمل علامة مائية باسمك ورقمك. يُمنع التسجيل أو المشاركة.',lang:'English',open:'فتح',qz_pass:'ناجح',qz_fail:'غير ناجح',qz_ok:'صحيح',qz_no:'خطأ',qz_yours:'إجابتك',qz_right:'الإجابة الصحيحة',both:'فيديو + PDF',side:'جنبًا إلى جنب',stack:'أحدهما فوق الآخر',with_video:'مع الفيديو',split_h:'عرض أفقي',split_v:'عرض رأسي',code_q:'هل لديك كود تفعيل؟',code_ph:'أدخل الكود',code_btn:'تفعيل',code_ok:'تم التفعيل. يمكنك مشاهدة مواضيعك الآن.',code_bad:'الكود غير صحيح أو مستخدم من قبل.',code_many:'محاولات كثيرة. يُرجى المحاولة بعد ساعة.',k_pdf:'PDF',k_exam:'اختبار',k_summary:'ملخص',k_audio:'صوتي',k_image:'صورة',k_other:'ملف',k_explanation:'شرح',k_slides:'عرض تقديمي',k_formula:'قوانين',k_sheet:'ورقة تمارين',k_assignment:'واجب',k_lab:'معمل',k_solution:'حل',k_flashcards:'بطاقات مراجعة',ch_files:'ملفات الفصل',general:'مواضيع عامة',ch_locked:'هذا الفصل غير مفعّل لحسابك.',free:'مجاني',reviewed_in:'يُراجَع في:',vsoon:'الفيديو قريبًا',expl:'الشرح',show_en:'عرض بالإنجليزية',show_ar:'عرض بالعربية',check:'يُرجى التحقق من بريدك الإلكتروني لتأكيد الحساب، ثم تسجيل الدخول.',privacy:'سياسة الخصوصية',support:'الدعم',forgot:'نسيت كلمة المرور؟',fp_title:'استعادة كلمة المرور',fp_hint:'يُرجى إدخال البريد الإلكتروني المسجّل، وسيصلك رابط لتعيين كلمة مرور جديدة.',fp_send:'إرسال الرابط',fp_sent:'إذا كان هذا البريد مسجّلًا لدينا، فسيصلك رابط خلال دقائق. يُرجى التحقق من مجلد البريد غير المرغوب فيه أيضًا.',fp_wait:'يُرجى الانتظار دقيقة ثم المحاولة مرة أخرى.',fp_back:'العودة إلى تسجيل الدخول',e_email:'البريد الإلكتروني غير صحيح.',none:'غير متاح حاليًا.',appvid:'الفيديوهات متاحة في تطبيق مدار على الآيفون والآيباد.',getapp:'تنزيل التطبيق'},
@@ -77,7 +78,7 @@ en:{app:'Madar Eng',tag:'Engineering Courses',signin:'Sign in',signup:'Create ac
  amount:'Amount',sender:'Name you transferred from',receipt:'Transfer receipt image',send:'Send receipt',sent:'Your request was sent. Access is enabled after the receipt is reviewed.',
  pending:'Pending review',approved:'Activated',rejected:'Rejected',noreq:'No requests.',reason:'Reason',
  del:'Delete account',delq:'Your account and data will be permanently deleted. Are you sure?',
- e_generic:'Something went wrong. Try again.',q_empty:'This quiz has no questions yet.',e_file:'Choose an image (JPG or PNG) or a PDF under 5 MB.',e_need:'Please fill in the required fields.',
+ e_generic:'Something went wrong. Try again.',e_captcha:'Verification failed. Please try again.',q_empty:'This quiz has no questions yet.',e_file:'Choose an image (JPG or PNG) or a PDF under 5 MB.',e_need:'Please fill in the required fields.',
  device_limit:'Your account reached its device limit. Contact your tutor to reset.',disabled:'Your account is disabled. Contact your tutor.',
  no_access:'This topic is not enabled for your account.',device_not_allowed:'This device is not registered for your account. Reload the page.',loading:'Loading…',
  wm:'It carries a watermark with your name and number. Recording or sharing is prohibited.',lang:'العربية',open:'Open',qz_pass:'Passed',qz_fail:'Not yet',qz_ok:'Correct',qz_no:'Wrong',qz_yours:'Your answer',qz_right:'Correct answer',both:'Video + PDF',side:'Side by side',stack:'Stacked',with_video:'With video',split_h:'Side by side',split_v:'Stacked',code_q:'Have an activation code?',code_ph:'Enter code',code_btn:'Activate',code_ok:'Activated. You can see your topics now.',code_bad:'The code is invalid or already used.',code_many:'Too many attempts. Try again in an hour.',k_pdf:'PDF',k_exam:'Exam',k_summary:'Summary',k_audio:'Audio',k_image:'Image',k_other:'File',k_explanation:'Explanation',k_slides:'Slides',k_formula:'Formulas',k_sheet:'Sheet',k_assignment:'Assignment',k_lab:'Lab',k_solution:'Solution',k_flashcards:'Flashcards',ch_files:'Chapter files',general:'General topics',ch_locked:'This chapter is not enabled for your account.',free:'Free',reviewed_in:'Reviewed in:',vsoon:'Video coming soon',expl:'Explanation',show_en:'Show in English',show_ar:'Show in Arabic',check:'Check your email to confirm your account, then sign in.',privacy:'Privacy policy',support:'Support',forgot:'Forgot password?',fp_title:'Reset password',fp_hint:'Enter the email you signed up with and we will send you a link to set a new password.',fp_send:'Send link',fp_sent:'If this email is registered with us, a link will arrive within a few minutes. Check your Spam folder too.',fp_wait:'Wait a minute and try again.',fp_back:'Back to sign in',e_email:'This email address is not valid.',none:'Not available right now.',appvid:'Videos are available in the Madar app on iPhone and iPad.',getapp:'Get the app'}
@@ -431,8 +432,9 @@ document.addEventListener('submit',async e=>{
     const email=$('#f_e').value.trim();S.email=email;
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){S.err=t('e_email');return render()}
     S.err='';S.busy=true;render();
-    let err=null;try{const r=await sb.auth.resetPasswordForEmail(email,{redirectTo:RESET_URL});err=r.error}catch(x){err=x}
-    S.busy=false;const o=resetOutcome(err);
+    let cap;try{cap=await MadarCaptcha.token()}catch(x){S.busy=false;S.err=t('e_captcha');return render()}
+    let err=null;try{const r=await sb.auth.resetPasswordForEmail(email,{redirectTo:RESET_URL,captchaToken:cap});err=r.error}catch(x){err=x}
+    S.busy=false;if(err&&/captcha/i.test(err.message||'')){S.err=t('e_captcha');return render()}const o=resetOutcome(err);
     if(o==='sent')S.msg=t('fp_sent');else S.err=t(o==='wait'?'fp_wait':o==='bad'?'e_email':'e_generic');
     return render();
   }
@@ -446,20 +448,22 @@ document.addEventListener('submit',async e=>{
     if(!ph){S.err=t(S.phV.trim()?'ph_bad':'ph_need');S.msg='';return render()}
   }
   S.email=email;S.err='';S.msg='';S.busy=true;render();
+  // Turnstile (§11): token جديد لكل طلب Auth
+  let cap;try{cap=await MadarCaptcha.token()}catch(x){S.busy=false;S.err=t('e_captcha');return render()}
   let res;
   if(S.signup){
     // رقم واحد لكل حساب: نسأل قبل signUp (الرقم المكرر بيخلّي Supabase يرجّع خطأ عام)
     const av=await sb.rpc('phone_available',{p_phone:ph});
     if(!av.error&&av.data&&av.data.available===false){S.busy=false;S.err=t(av.data.valid===false?'ph_bad':'ph_taken');return render()}
-    res=await sb.auth.signUp({email,password:pw,options:{data:{full_name:nm,phone:ph}}});
+    res=await sb.auth.signUp({email,password:pw,options:{data:{full_name:nm,phone:ph},captchaToken:cap}});
     if(res.error&&/database error/i.test(res.error.message||'')){
       // خطأ قاعدة بيانات عام: "الرقم مسجل" بس لو phone_available أكّد كده، غير كده رسالة عامة
       const av2=await sb.rpc('phone_available',{p_phone:ph});
       S.busy=false;S.err=t(!av2.error&&av2.data&&av2.data.available===false?'ph_taken':'e_generic');return render()}
   }
-  else res=await sb.auth.signInWithPassword({email,password:pw});
+  else res=await sb.auth.signInWithPassword({email,password:pw,options:{captchaToken:cap}});
   S.busy=false;
-  if(res.error){S.err=res.error.message;return render()}
+  if(res.error){S.err=/captcha/i.test(res.error.message||'')?t('e_captcha'):res.error.message;return render()}
   if(S.signup&&!res.data.session){S.msg=t('check');S.signup=false;return render()}
   render();
 });
@@ -468,6 +472,7 @@ document.addEventListener('submit',async e=>{
   if(location.hash==='#forgot'){S.forgot=true;history.replaceState(null,'',location.pathname+location.search)}
   const {data:{session}}=await sb.auth.getSession();
   S.user=session?.user||null;
+  if(!S.user)MadarCaptcha.load();   // تسخين Turnstile لشاشة الدخول
   sb.auth.onAuthStateChange((ev,s)=>{const u=s?.user||null;if((u&&u.id)!==(S.user&&S.user.id)){S.user=u;S.tab='lessons';boot()}});
   boot();
 })();
