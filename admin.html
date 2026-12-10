@@ -133,6 +133,7 @@ async function load(){
   // phase1: الفصول (008). من غير 008 الجدول مش موجود = S.chapters=null والجزء ده مش بيظهر
   const [chq,lcq]=await Promise.all([sb.from('chapters').select('*').order('sort_order'),sb.from('lessons').select('id,chapter_id')]);
   S.chapters=chq.error?null:chq.data||[];S.lessonChapter={};if(!chq.error&&!lcq.error)(lcq.data||[]).forEach(x=>S.lessonChapter[x.id]=x.chapter_id);
+  await loadLedger();
   S.reopens=ro.data||[];S.risks=rk.data||[];S.riskErr=!!rk.error;S.freezes=fz.data||[];
   S.reqs=r.data||[];S.profs=p.data||[];S.devs=d.data||[];S.courses=c.data||[];S.lessons=l.data||[];S.vidErr=!!lv.error;if(!lv.error){const vids={};(lv.data||[]).forEach(v=>vids[v.id]=v);S.lessons.forEach(x=>{const v=vids[x.id];x.youtube_id=v?v.youtube_id:null;x.vdocipher_video_id=v?v.vdocipher_video_id:null})}S.offers=o.data||[];S.stats=st.data||null;S.codes=cd.data||[];S.announcements=an.data||[];S.meetings=mt.data||[];S.quizzes=qz.data||[];S.cfg={};(cf.data||[]).forEach(x=>S.cfg[x.key]=x.value);
 }
@@ -264,7 +265,7 @@ function homeView(){
   const card=(l,v,sub,a)=>`<div class="card stat" ${a?`data-a="${a}"`:''}><div class="mut">${l}</div><div class="num">${v}</div>${sub?`<div class="mut">${sub}</div>`:''}</div>`;
   return `<h2>الرئيسية</h2><div class="mut" style="margin:-8px 0 12px">آخر 30 يومًا</div>
   <div class="stats">${card('الإيرادات',money(s.revenue_30d),d===null?'لا توجد مقارنة بعد':'<bdi>'+(d>=0?'+':'')+d+'%</bdi> عن الفترة السابقة')}
-  ${card('مشتركون نشطون',s.active_subs)}${card('مشتركون جدد',s.new_subs_30d)}
+  ${s.collected_this_month!=null?card('المحصّل هذا الشهر',money(s.collected_this_month),'من الدفتر','goacc')+card('المستحق الكلي',money(s.outstanding),s.overdue_30d>0?'<span class="err">متأخر أكثر من 30 يومًا: '+money(s.overdue_30d)+'</span>':'لا يوجد متأخر','goacc'):''}${s.pending_activation?card('بانتظار التفعيل',s.pending_activation,'الضغط للتفعيل','goacc'):''}${card('مشتركون نشطون',s.active_subs)}${card('مشتركون جدد',s.new_subs_30d)}
   ${card('طلاب جدد',s.new_students_30d,'من أصل '+arCount(s.students,'طالب','طالبين','طلاب','طالبًا'))}${card('إيصالات معلّقة',s.pending,'الضغط للمراجعة','gopay')}</div>
   <h3>اشتراكات تنتهي خلال 7 أيام</h3>
   ${(s.expiring||[]).length?s.expiring.map(x=>`<div class="card row"><div><b>${esc(x.name)}</b><div class="mut"><bdi>${esc(x.phone||'')}</bdi></div></div>
@@ -295,12 +296,12 @@ function render(){
   if(S.admin===null){app.innerHTML='<div class="login mut">جارٍ التحميل…</div>';return}
   if(!S.admin){app.innerHTML=`<div class="login"><p class="err">هذا الحساب ليس حساب مسؤول.</p><button class="btn" data-a="logout">خروج</button></div>`;return}
   const pend=S.reqs.filter(r=>r.status==='pending').length;
-  const T=[['home','الرئيسية'],['pay','الدفع'],['students','الطلاب'],['reopen','إعادة الفتح'],['risk','المخاطر'],['content','المحتوى'],['learning','التعلّم'],['codes','الأكواد']];
-  const cnt={pay:pend,reopen:S.reopens.length,risk:S.risks.filter(r=>r.level==='high'||r.level==='critical').length};
+  const T=[['home','الرئيسية'],['pay','الدفع'],['students','الطلاب'],['reopen','إعادة الفتح'],['risk','المخاطر'],...(S.ledgerOn?[['acc','الحسابات']]:[]),['content','المحتوى'],['learning','التعلّم'],['codes','الأكواد']];
+  const cnt={acc:S.ledgerOn?(S.pendingAct.students||[]).length:0,pay:pend,reopen:S.reopens.length,risk:S.risks.filter(r=>r.level==='high'||r.level==='critical').length};
   app.innerHTML=`<div class="shell"><nav><div class="brand"><div class="logo"></div><div><b>مدار</b><span>لوحة التحكم</span></div></div>
    ${T.map(([k,t])=>`<button class="t ${S.tab===k?'on':''}" data-a="tab" data-v="${k}">${t}${cnt[k]?`<span class="cnt">${cnt[k]}</span>`:''}</button>`).join('')}
    <div class="sp"></div><button class="t" data-a="logout">خروج</button></nav>
-   <main>${({home:homeView,pay:payView,students:studentsView,content:contentView,learning:learningView,codes:codesView,reopen:reopenView,risk:riskView}[S.tab]||homeView)()}</main></div>`;
+   <main>${({home:homeView,pay:payView,students:studentsView,content:contentView,learning:learningView,codes:codesView,reopen:reopenView,risk:riskView,acc:accView}[S.tab]||homeView)()}</main></div>`;
 }
 
 const A={
@@ -582,5 +583,7 @@ document.addEventListener('submit',async e=>{
   boot();
 })();
 </script>
+<!-- phase1/ledger: قسم الحسابات (009). نفس النطاق العام للسكريبت اللي فوق؛ load() بيستناه بعد أول await -->
+<script src="admin-ledger.js"></script>
 </body>
 </html>
