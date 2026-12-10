@@ -62,7 +62,7 @@ const TX = {
 ar:{app:'مدار',tag:'دورات هندسية',signin:'تسجيل الدخول',signup:'إنشاء حساب',email:'البريد الإلكتروني',pass:'كلمة المرور',name:'الاسم الكامل',phone:'رقم الهاتف',ph_note:'سيظهر هذا الرقم على الفيديوهات والملفات كعلامة مائية.',ph_need:'يُرجى إدخال رقم الهاتف',ph_bad:'الرقم غير صحيح للدولة المختارة',ph_taken:'رقم الهاتف هذا مسجّل بحساب آخر.',country:'الدولة',
  noacc:'ليس لديك حساب؟ إنشاء حساب',haveacc:'لديك حساب؟ تسجيل الدخول',out:'خروج',lessons:'مواضيعي',buy:'الاشتراك',reqs:'طلباتي',learning:'التعلّم',announcements:'الإعلانات',meetings:'اللقاءات',quizzes:'الاختبارات',start:'بدء الاختبار',no_learning:'لا توجد تحديثات حاليًا',
  nolessons:'لا توجد مواضيع مفعّلة لحسابك بعد. يمكن الاختيار من تبويب «الاشتراك».',back:'رجوع',min:'دقيقة',qar:'ريال',
- monthly:'اشتراك شهري',course:'مادة كاملة',lesson:'موضوع واحد',pay:'الدفع الآن',alias:'التحويل عبر فوري إلى الاسم:',copy:'نسخ',copied:'تم النسخ',
+ monthly:'اشتراك شهري',course:'مادة كاملة',lesson:'موضوع واحد',term:'ترم كامل',chapter:'فصل واحد',pay:'طلب اشتراك',wa:'واتساب',wa_msg:'السلام عليكم، أرغب في الاشتراك في: {c} — {o}. كود الطالب: {k}',from:'من',all_c:'كل المواد',other_c:'عروض عامة',alias:'التحويل عبر فوري إلى الاسم:',copy:'نسخ',copied:'تم النسخ',
  amount:'المبلغ',sender:'الاسم المستخدم في التحويل',receipt:'صورة إيصال التحويل',send:'إرسال الإيصال',sent:'تم إرسال طلبك. سيتم التفعيل بعد مراجعة الإيصال.',
  pending:'قيد المراجعة',approved:'تم التفعيل',rejected:'مرفوض',noreq:'لا توجد طلبات.',reason:'السبب',
  del:'حذف الحساب',delq:'سيتم حذف حسابك وبياناتك نهائيًا، ولا يمكن التراجع عن ذلك. هل تريد المتابعة؟',
@@ -73,7 +73,7 @@ ar:{app:'مدار',tag:'دورات هندسية',signin:'تسجيل الدخول
 en:{app:'Madar Eng',tag:'Engineering Courses',signin:'Sign in',signup:'Create account',email:'Email',pass:'Password',name:'Full name',phone:'Phone number',ph_note:'This number will appear on videos and files as a watermark.',ph_need:'Enter your phone number',ph_bad:'This number is not valid for the selected country',ph_taken:'This number is already used by another account',country:'Country',
  noacc:'No account? Create one',haveacc:'Have an account? Sign in',out:'Sign out',lessons:'My topics',buy:'Subscribe',reqs:'My requests',learning:'Learning',announcements:'Announcements',meetings:'Live meetings',quizzes:'Quizzes',start:'Start quiz',no_learning:'No updates yet',
  nolessons:'No topics are enabled for your account yet. Choose from the “Subscribe” tab.',back:'Back',min:'min',qar:'QAR',
- monthly:'Monthly access',course:'Full course',lesson:'Single topic',pay:'Pay now',alias:'Transfer via Fawran to the name:',copy:'Copy',copied:'Copied',
+ monthly:'Monthly access',course:'Full course',lesson:'Single topic',term:'Full term',chapter:'Single chapter',pay:'Request subscription',wa:'WhatsApp',wa_msg:'Hello, I would like to subscribe to: {c} — {o}. Student code: {k}',from:'from',all_c:'All courses',other_c:'General offers',alias:'Transfer via Fawran to the name:',copy:'Copy',copied:'Copied',
  amount:'Amount',sender:'Name you transferred from',receipt:'Transfer receipt image',send:'Send receipt',sent:'Your request was sent. Access is enabled after the receipt is reviewed.',
  pending:'Pending review',approved:'Activated',rejected:'Rejected',noreq:'No requests.',reason:'Reason',
  del:'Delete account',delq:'Your account and data will be permanently deleted. Are you sure?',
@@ -122,6 +122,7 @@ async function loadWm(phone){
   const d=r.data||{},f=String(d.fields||'name,phone,student_code').split(',').map(x=>x.trim()).filter(x=>x&&x!=='session_code'&&x!=='email');
   const parts=f.map(k=>String(d[k]||'').trim()).filter(Boolean);
   S.wm=parts.length?parts.join(' • '):(phone||'student');
+  S.scode=String(d.student_code||'').trim();
 }
 async function loadAll(){
   const [c,l,o,s,q,fl,an,mt,qz]=await Promise.all([
@@ -196,11 +197,19 @@ function authView(){
   <p class="center"><a href="#" data-act="toggle">${S.signup?t('haveacc'):t('noacc')}</a></p></div>`;
 }
 
+// القفل في الموقع: السعر الأقل لعرض بيفتح العنصر ده، والضغط بيودّي لطرق الاشتراك في المادة (§4.5 و§7)
+const KIND_ORDER=['course','term','monthly','chapter','lesson'];
+function offersFor(courseId){return S.offers.filter(o=>o.course_id===courseId||(o.kind==='lesson'&&S.lessons.some(l=>l.id===o.lesson_id&&l.course_id===courseId)))}
+function lockBtn(courseId,match,tip){
+  const os=offersFor(courseId).filter(match);
+  const min=os.length&&!S.curChLocked?Math.min(...os.map(o=>Number(o.price_qar))):null;
+  return `<button class="btn ghost sm" data-act="gobuy" data-v="${esc(courseId||'')}" title="${esc(t(tip))}">🔒${min!=null?` <span class="mut">${t('from')} ${money(min)}</span>`:''}</button>`;
+}
 function topicRow(l,i,locked){
   const meta=[l.duration_seconds&&l.has_video!==false?nMin(Math.round(l.duration_seconds/60)):'',l.free_preview?t('free'):''].filter(Boolean).join(' • ');
   const nov=l.has_video===false;   // من غير فيديو: «الفيديو قريبًا» بدل التشغيل، والملفات شغالة
   return `<div class="row" style="margin-top:10px"><span>${i+1}. ${esc(ct(l))}${meta?` <span class="mut">(${meta})</span>`:''}${ctSub(l)}</span>
-    <span style="display:flex;gap:6px">${locked?`<button class="btn ghost sm" data-act="locked" data-v="no_access" title="${esc(t('no_access'))}">🔒</button>`:nov?`<span class="mut">${t('vsoon')}</span>`:`<button class="btn sm" data-act="play" data-v="${l.id}">▶</button>`}</span></div>
+    <span style="display:flex;gap:6px">${locked?lockBtn(l.course_id||S.curCourse,o=>o.kind==='course'||o.kind==='term'||o.kind==='monthly'||(o.kind==='lesson'&&o.lesson_id===l.id)||(o.kind==='chapter'&&o.chapter_id===S.curChapter),'no_access'):nov?`<span class="mut">${t('vsoon')}</span>`:`<button class="btn sm" data-act="play" data-v="${l.id}">▶</button>`}</span></div>
     ${locked?'':S.files.filter(f=>f.lesson_id===l.id).map(fileRow).join('')}
     ${(l.reviewed_in||[]).map(r=>`<div class="row" style="margin-top:4px;padding-inline-start:16px"><span class="mut">${t('reviewed_in')} ${esc(ct(r))}</span>${r.locked?`<button class="btn ghost sm" data-act="locked" data-v="no_access">🔒</button>`:r.has_video===false?`<span class="mut">${t('vsoon')}</span>`:`<button class="btn ghost sm" data-act="play" data-v="${r.id}">▶</button>`}</div>`).join('')}`;
 }
@@ -214,8 +223,9 @@ function chFileRow(f){
   return row&&row.storage_path?fileRow(row):`<div class="row" style="margin-top:4px;padding-inline-start:16px"><span class="mut">${t('k_'+f.kind)}: ${esc(ct(f))}</span></div>`;
 }
 function chapterBlock(ch){
+  S.curChapter=ch.id;S.curChLocked=false;
   const desc=ct(ch,'description');
-  return `<div style="margin-top:16px;border-top:1px solid #e5e7eb;padding-top:10px"><div class="row"><div><b>${esc(ct(ch))}</b>${ctSub(ch)}</div>${ch.locked?`<button class="btn ghost sm" data-act="locked" data-v="ch_locked" title="${esc(t('ch_locked'))}">🔒</button>`:''}</div>
+  return `<div style="margin-top:16px;border-top:1px solid #e5e7eb;padding-top:10px"><div class="row"><div><b>${esc(ct(ch))}</b>${ctSub(ch)}</div>${ch.locked?lockBtn(S.curCourse,o=>o.kind==='course'||o.kind==='term'||o.kind==='monthly'||(o.kind==='chapter'&&o.chapter_id===ch.id),'ch_locked'):''}${(S.curChLocked=!!ch.locked,'')}</div>
     <div class="mut">${esc([desc,nTopics((ch.topics||[]).length)].filter(Boolean).join(' • '))}</div>
     ${(ch.files||[]).length?`<div style="margin-top:6px"><span class="mut">${t('ch_files')}</span>${ch.files.map(chFileRow).join('')}</div>`:''}
     ${(ch.topics||[]).map((l,i)=>topicRow(l,i,l.locked)).join('')}</div>`;
@@ -228,30 +238,47 @@ function lessonsView(){
   if(!S.courses.some(has))return `<div class="card mut center">${t('nolessons')}</div>`;
   return S.courses.map(c=>{
     if(!has(c))return '';
-    const o=S.outline[c.id];
+    const o=S.outline[c.id];S.curCourse=c.id;S.curChapter=null;S.curChLocked=false;
     if(o){
       const chs=o.chapters||[], nc=o.no_chapter||[];
       return `<div class="card">${courseHead(c)}${chs.map(chapterBlock).join('')}
-        ${nc.length?`${chs.length?`<div style="margin-top:16px;border-top:1px solid #e5e7eb;padding-top:10px"><b>${t('general')}</b></div>`:''}${nc.map((l,i)=>topicRow(l,i,l.locked)).join('')}`:''}</div>`;
+        ${(S.curChapter=null,S.curChLocked=false,nc.length)?`${chs.length?`<div style="margin-top:16px;border-top:1px solid #e5e7eb;padding-top:10px"><b>${t('general')}</b></div>`:''}${nc.map((l,i)=>topicRow(l,i,l.locked)).join('')}`:''}</div>`;
     }
     const ls=S.lessons.filter(l=>l.course_id===c.id);
     return `<div class="card">${courseHead(c)}${ls.map((l,i)=>topicRow(l,i,false)).join('')}</div>`;
   }).join('');
 }
 
+function waLink(c,o){
+  const num=String(S.cfg.whatsapp_number||'').replace(/[^\d]/g,'');
+  if(!num)return '';
+  const msg=t('wa_msg').replace('{c}',c?ct(c):'').replace('{o}',ct(o)+' ('+t(o.kind)+')').replace('{k}',S.scode||(S.user&&S.user.email)||'');
+  return `<a class="btn ghost sm" style="text-decoration:none" href="https://wa.me/${num}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${t('wa')}</a>`;
+}
+function offerRow(c,o){
+  const d=Number(o.duration_days)||0;
+  const dur=o.kind==='monthly'&&d?` <span class="mut">(${lang==='ar'?arCount(d,'يوم','يومان','أيام','يومًا'):d+' days'})</span>`:'';
+  return `<div class="card row"><div><span class="mut" style="font-size:.8rem">${t(o.kind)}</span><div>${esc(ct(o))}${dur}</div>${ctSub(o)}</div>
+    <div style="text-align:end"><div class="price">${money(o.price_qar)}</div><div style="display:flex;gap:6px;justify-content:flex-end;margin-top:4px">${waLink(c,o)}<button class="btn sm" data-act="pay" data-v="${o.id}">${t('pay')}</button></div></div></div>`;
+}
 function buyView(){
   if(S.pay)return payView();
-  const g=k=>S.offers.filter(o=>o.kind===k);
-  const sec=k=>g(k).length?`<h2>${t(k)}</h2>`+g(k).map(o=>`<div class="card row"><div>${esc(pick(o,'title'))}</div>
-    <div style="text-align:end"><div class="price">${money(o.price_qar)}</div><button class="btn sm" data-act="pay" data-v="${o.id}">${t('pay')}</button></div></div>`).join(''):'';
   const code=`<div class="card"><b>${t('code_q')}</b><div class="row" style="margin-top:8px"><input id="c_in" placeholder="${t('code_ph')}" dir="ltr" autocapitalize="characters" autocomplete="off" style="margin:0"><button class="btn" data-act="redeem">${t('code_btn')}</button></div></div>`;
-  return code+((sec('monthly')+sec('course')+sec('lesson'))||`<div class="card mut center">${t('none')}</div>`);
+  const rank=o=>KIND_ORDER.indexOf(o.kind)*1e6+(o.sort_order||0);
+  const used=new Set();
+  const courses=(S.buyCourse?S.courses.filter(c=>c.id===S.buyCourse):S.courses).map(c=>{
+    const os=offersFor(c.id).sort((a,b)=>rank(a)-rank(b));os.forEach(o=>used.add(o.id));
+    return os.length?`<h2 id="buy-${esc(c.id)}" style="margin-bottom:4px">${esc(ct(c))}</h2>${ctSub(c)}`+os.map(o=>offerRow(c,o)).join(''):'';
+  }).join('');
+  const rest=S.buyCourse?'':S.offers.filter(o=>!used.has(o.id)).map(o=>offerRow(null,o)).join('');
+  const all=S.buyCourse?`<p><a href="#" data-act="gobuy" data-v="">← ${t('all_c')}</a></p>`:'';
+  return code+all+((courses+(rest?`<h2>${t('other_c')}</h2>`+rest:''))||`<div class="card mut center">${t('none')}</div>`);
 }
 
 function payView(){
   const o=S.pay;
   return `<button class="btn ghost sm" data-act="payback">← ${t('back')}</button>
-  <div class="card" style="margin-top:10px"><b>${esc(pick(o,'title'))}</b>
+  <div class="card" style="margin-top:10px"><b>${esc(ct(o))}</b>
   <div class="row"><span class="mut">${t('amount')}</span><span class="price">${money(o.price_qar)}</span></div>
   <p class="mut" style="margin-bottom:0">${t('alias')}</p>
   <div class="alias">${esc(S.cfg.fawran_alias||'')}</div>
@@ -360,7 +387,8 @@ const A={
   toggle(){S.signup=!S.signup;S.err='';S.msg='';render()},
   forgot(){const e=$('#a_e')||$('#f_e');if(e&&e.value.trim())S.email=e.value.trim();S.forgot=!S.forgot;S.signup=false;S.err='';S.msg='';render()},
   async logout(){await sb.auth.signOut()},
-  tab(v){S.tab=v;S.pay=null;S.err='';S.msg='';render()},
+  tab(v){S.tab=v;S.pay=null;S.buyCourse=null;S.err='';S.msg='';render()},
+  gobuy(v){S.tab='buy';S.pay=null;S.buyCourse=v||null;S.err='';S.msg='';render();scrollTo(0,0)},
   // قرار: الفيديو ما يشتغلش على الويب (مفيش حماية من تسجيل الشاشة في المتصفح). الفيديو في التطبيق بس.
   play(id){S.view={novideo:true};render()},
   locked(k){alert(t(k))},

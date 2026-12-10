@@ -231,6 +231,8 @@ function contentView(){
   <div class="card row" style="align-items:center"><div><b>العلامة المائية</b><div class="mut">اللون على الفيديو والملفات · الشفافية على الفيديو فقط (الملفات ثابتة 0.3)</div></div>
    <div class="acts" style="margin:0;align-items:center"><span style="display:inline-block;width:22px;height:22px;border-radius:50%;background:${esc(S.cfg.wm_color||'#FF0000')};opacity:${esc(S.cfg.wm_alpha||'0.5')}"></span>
    <bdi>${Math.round((parseFloat(S.cfg.wm_alpha||'0.5')||0.5)*100)}%</bdi><button class="btn ghost sm" data-a="wmset">تعديل</button></div></div>
+  ${'whatsapp_number' in S.cfg?`<div class="card row" style="align-items:center"><div><b>رقم واتساب الاشتراك</b><div class="mut">يظهر زر «واتساب» بجانب كل عرض في الموقع، ولا يظهر في التطبيق. إذا كان فارغًا لا يظهر الزر.</div></div>
+   <div class="acts" style="margin:0;align-items:center"><bdi dir="ltr">${esc(S.cfg.whatsapp_number||'—')}</bdi><button class="btn ghost sm" data-a="waset">تعديل</button></div></div>`:''}
   ${S.courses.map(c=>{
     const ls=S.lessons.filter(l=>l.course_id===c.id),os=S.offers.filter(o=>o.course_id===c.id&&o.kind!=='lesson');
     return `<div class="card">${c.cover_url?`<img src="${esc(c.cover_url)}" alt="" style="width:100%;max-height:150px;object-fit:cover;border-radius:10px;margin-bottom:8px">`:''}<div class="row"><div><div class="big">${esc(c.title_en||c.title_ar)}</div><div class="mut"><bdi>${esc(c.code||'')}</bdi> <bdi>${esc(c.instructor||'')}</bdi></div></div>
@@ -447,6 +449,14 @@ const A={
   },
   copyta(){const t=$('#cg');navigator.clipboard?.writeText(t.value).then(()=>toast('تم النسخ'),()=>t.select())},
   copycodes(){navigator.clipboard?.writeText(S.codes.filter(c=>!c.redeemed_by).map(c=>c.code).join('\n')).then(()=>toast('تم النسخ'))},
+  waset(){
+    formModal('رقم واتساب الاشتراك',[{k:'num',l:'الرقم بالصيغة الدولية، مثل +97455123456 (اتركه فارغًا لإخفاء الزر)',d:S.cfg.whatsapp_number||''}],'حفظ',async v=>{
+      const n=String(v.num||'').replace(/[\s-]/g,'');
+      if(n&&!/^\+[1-9]\d{7,14}$/.test(n))throw new Error('يجب أن يبدأ الرقم بـ + ثم رمز الدولة، مثل +97455123456');
+      await ok(sb.from('app_settings').upsert([{key:'whatsapp_number',value:n}],{onConflict:'key'}));
+      await load();render();toast('تم الحفظ');
+    });
+  },
   wmset(){
     formModal('العلامة المائية',[{k:'color',l:'اللون',t:'color',d:S.cfg.wm_color||'#FF0000'},{k:'alpha',l:'شفافية العلامة على الفيديو فقط (الملفات ثابتة 0.3) — من 10 إلى 100',t:'number',d:Math.round((parseFloat(S.cfg.wm_alpha||'0.5')||0.5)*100),r:1}],'حفظ',async v=>{
       const a=Math.min(100,Math.max(10,parseInt(v.alpha,10)||50))/100;
