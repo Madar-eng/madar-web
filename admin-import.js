@@ -73,7 +73,11 @@ function impReportTable(rep, done) {
   const chips = [['add', s.add], ['update', s.update], ['unchanged', s.unchanged], ['missing_from_file', s.missing_from_file]]
     .map(([k, v]) => `<span class="pill" style="margin:2px">${lab[k]}: <bdi>${Number(v) || 0}</bdi></span>`).join('')
     + `<span class="pill ${s.errors ? 'err' : ''}" style="margin:2px">أخطاء: <bdi>${Number(s.errors) || 0}</bdi></span>`
+    + ((rep.warnings || []).length ? `<span class="pill" style="margin:2px">تحذيرات: <bdi>${rep.warnings.length}</bdi></span>` : '')
     + (s.files_to_upload ? `<span class="pill" style="margin:2px">ملفات للرفع: <bdi>${s.files_to_upload} · ${fmtBytes(s.upload_bytes)}</bdi></span>` : '');
+  // تحذيرات (011): حقول ملغية بتتجاهل، زي free_preview وaccess: public. مش بتمنع الاستيراد.
+  const WARN_AR = { free_preview_ignored: 'تم تجاهل free_preview (لا يوجد محتوى مجاني).', public_ignored: 'تم تجاهل access: public؛ الملف للمشتركين فقط.' };
+  const warns = (rep.warnings || []).map(w => `<div class="card" style="margin:6px 0;background:#fff8e1;border-color:#f5d76e"><b dir="ltr" style="display:block;text-align:left">${esc(w.code)} · ${esc(w.path || '')}${w.external_id ? ' · ' + esc(w.external_id) : ''}</b>${esc(WARN_AR[w.code] || w.message || '')}</div>`).join('');
   const errs = (rep.errors || []).map(e => `<div class="card err" style="margin:6px 0"><b dir="ltr" style="display:block;text-align:left">${esc(e.code)} · ${esc(e.path || '')}${e.external_id ? ' · ' + esc(e.external_id) : ''}</b>${esc(e.message || '')}</div>`).join('');
   // «بلا تغيير» كتير ومش مفيدة في الجدول: تتعد في الملخص بس
   const items = (rep.items || []).filter(it => it.action !== 'unchanged');
@@ -82,7 +86,7 @@ function impReportTable(rep, done) {
       `<div dir="ltr" style="text-align:left"><b>${esc(k)}</b>: <s class="mut">${esc(JSON.stringify(v[0]))}</s> → ${esc(JSON.stringify(v[1]))}</div>`).join('') : '';
     return `<tr><td>${lab[it.action] || esc(it.action)}</td><td>${IMP_TYPE_AR[it.type] || esc(it.type)}</td><td dir="ltr" style="text-align:left"><bdi>${esc(it.external_id || '')}</bdi>${ch}</td></tr>`;
   }).join('');
-  return `<div style="margin:8px 0">${chips}</div>${errs}
+  return `<div style="margin:8px 0">${chips}</div>${errs}${warns}
     ${rows ? `<div style="overflow:auto;max-height:45vh"><table style="width:100%;border-collapse:collapse;font-size:.85rem"><thead><tr><th style="text-align:right">الإجراء</th><th style="text-align:right">النوع</th><th style="text-align:left">المعرّف والتغييرات</th></tr></thead><tbody>${rows}</tbody></table></div>`
            : (!(rep.errors || []).length ? '<div class="mut">لا توجد إضافات أو تعديلات.</div>' : '')}`;
 }
