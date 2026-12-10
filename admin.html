@@ -227,7 +227,7 @@ const chFields=ch=>[{k:'title_ar',l:'العنوان بالعربية',r:1,d:ch.t
   {k:'sort',l:'الترتيب',t:'number',d:ch.sort_order??0}];
 const chRow=v=>({title_ar:v.title_ar.trim(),title_en:v.title_en.trim(),description_ar:v.description_ar.trim()||null,description_en:v.description_en.trim()||null,sort_order:parseInt(v.sort,10)||0});
 function contentView(){
-  return (S.vidErr?`<div class="card err">تعذّر تحميل أكواد الفيديو (admin_lesson_videos). تعديل فيديو المواضيع معطّل حتى يكتمل التحميل، حتى لا تُمسح الأكواد الحالية.</div>`:'')+`<div class="row"><h2>المحتوى والأسعار</h2><div class="acts" style="margin:0"><button class="btn sm" data-a="addcourse">مادة جديدة</button><button class="btn sm" data-a="addlesson">موضوع جديد</button></div></div>
+  return (S.vidErr?`<div class="card err">تعذّر تحميل أكواد الفيديو (admin_lesson_videos). تعديل فيديو المواضيع معطّل حتى يكتمل التحميل، حتى لا تُمسح الأكواد الحالية.</div>`:'')+`<div class="row"><h2>المحتوى والأسعار</h2><div class="acts" style="margin:0"><button class="btn sm" data-a="addcourse">مادة جديدة</button>${S.chapters?'<button class="btn ghost sm" data-a="importcourse">استيراد مادة (zip)</button>':''}<button class="btn sm" data-a="addlesson">موضوع جديد</button></div></div>
   <div class="card row" style="align-items:center"><div><b>العلامة المائية</b><div class="mut">اللون على الفيديو والملفات · الشفافية على الفيديو فقط (الملفات ثابتة 0.3)</div></div>
    <div class="acts" style="margin:0;align-items:center"><span style="display:inline-block;width:22px;height:22px;border-radius:50%;background:${esc(S.cfg.wm_color||'#FF0000')};opacity:${esc(S.cfg.wm_alpha||'0.5')}"></span>
    <bdi>${Math.round((parseFloat(S.cfg.wm_alpha||'0.5')||0.5)*100)}%</bdi><button class="btn ghost sm" data-a="wmset">تعديل</button></div></div>
@@ -582,5 +582,8 @@ document.addEventListener('submit',async e=>{
   boot();
 })();
 </script>
+<!-- phase1/import: استيراد مادة (008). المكتبات من نفس الموقع (Ajv 8.17.1 + JSZip 3.10.1) -->
+<script src="vendor/import-libs.js"></script>
+<script src="admin-import.js"></script>
 </body>
 </html>
