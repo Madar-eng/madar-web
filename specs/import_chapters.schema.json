@@ -303,6 +303,7 @@
         },
         "term": {
           "enum": [
+            "winter",
             "fall",
             "spring",
             "summer"
