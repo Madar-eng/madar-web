@@ -95,8 +95,8 @@ function openModal(h){$('#modal').innerHTML=`<div class="sheet">${h}</div>`;$('#
 function closeModal(){$('#modal').classList.remove('on');$('#modal').innerHTML=''}
 function formModal(title,fields,label,onOk,extra=''){
   openModal(`<h3 style="margin-top:0">${title}</h3><form id="mf">${fields.map(f=>`<label>${f.l}</label>`+(f.o
-    ?`<select name="${f.k}">${f.o.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select>`
-    :f.ta?`<textarea name="${f.k}" ${f.r?'required':''} placeholder="${esc(f.p||'')}"></textarea>`:`<input name="${f.k}" ${f.t?`type="${f.t}"`:''} ${f.r?'required':''} ${f.d!=null?`value="${esc(f.d)}"`:''} ${f.min!=null?`min="${esc(f.min)}"`:''} ${f.a?`accept="${f.a}"`:''}>`)).join('')}
+    ?`<select name="${f.k}">${f.o.map(([v,t])=>`<option value="${esc(v)}" ${f.d!=null&&String(f.d)===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select>`
+    :f.ta?`<textarea name="${f.k}" ${f.r?'required':''} placeholder="${esc(f.p||'')}">${esc(f.d||'')}</textarea>`:`<input name="${f.k}" ${f.t?`type="${f.t}"`:''} ${f.r?'required':''} ${f.d!=null?`value="${esc(f.d)}"`:''} ${f.min!=null?`min="${esc(f.min)}"`:''} ${f.a?`accept="${f.a}"`:''}>`)).join('')}
     <div class="acts"><button class="btn">${label}</button><button type="button" class="btn ghost" data-a="close">إلغاء</button>${extra}</div></form>`);
   $('#mf').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;
     try{await onOk(Object.fromEntries(new FormData(e.target)));closeModal()}catch(x){toast(x.message||'حدث خطأ');b.disabled=false}};
@@ -134,6 +134,10 @@ async function load(){
   const [chq,lcq]=await Promise.all([sb.from('chapters').select('*').order('sort_order'),sb.from('lessons').select('id,chapter_id')]);
   S.chapters=chq.error?null:chq.data||[];S.lessonChapter={};if(!chq.error&&!lcq.error)(lcq.data||[]).forEach(x=>S.lessonChapter[x.id]=x.chapter_id);
   await loadLedger();
+  // مركز الدعم (012)
+  const [tq,fq]=await Promise.all([sb.from('support_tickets').select('*, student:profiles!user_id(full_name,email,phone)').order('updated_at',{ascending:false}).limit(300),
+    sb.from('faq_items').select('*').order('sort_order')]);
+  S.tickets=tq.error?null:tq.data||[];S.faq=fq.data||[];
   S.reopens=ro.data||[];S.risks=rk.data||[];S.riskErr=!!rk.error;S.freezes=fz.data||[];
   S.reqs=r.data||[];S.profs=p.data||[];S.devs=d.data||[];S.courses=c.data||[];S.lessons=l.data||[];S.vidErr=!!lv.error;if(!lv.error){const vids={};(lv.data||[]).forEach(v=>vids[v.id]=v);S.lessons.forEach(x=>{const v=vids[x.id];x.youtube_id=v?v.youtube_id:null;x.vdocipher_video_id=v?v.vdocipher_video_id:null})}S.offers=o.data||[];S.stats=st.data||null;S.codes=cd.data||[];S.announcements=an.data||[];S.meetings=mt.data||[];S.quizzes=qz.data||[];S.cfg={};(cf.data||[]).forEach(x=>S.cfg[x.key]=x.value);
 }
@@ -292,23 +296,82 @@ function learningView(){
   return `<div class="row"><h2>التعلّم والتواصل</h2><div class="acts" style="margin:0"><button class="btn sm" data-a="addannouncement">إعلان جديد</button><button class="btn sm" data-a="addmeeting">لقاء مباشر</button><button class="btn sm" data-a="addquiz">اختبار MCQ</button></div></div><h3>الإعلانات</h3>${announcementCards||'<div class="card mut">لا توجد إعلانات بعد.</div>'}<h3>اللقاءات المباشرة</h3>${meetingCards||'<div class="card mut">لا توجد لقاءات بعد.</div>'}<h3>الاختبارات</h3>${quizCards||'<div class="card mut">لا توجد اختبارات بعد.</div>'}`;
 }
 
+// مركز الدعم (012): صندوق التذاكر (مفتوحة / بانتظار الطالب / مغلقة) + المحادثة والرد والإغلاق + الأسئلة الشائعة
+const TK_CAT={technical:'مشكلة تقنية',subscription:'الاشتراك',content:'المحتوى',other:'أخرى',login:'تسجيل الدخول',payment:'الدفع',device:'الأجهزة',video:'الفيديو',pdf:'الملفات',exam:'الاختبارات',account:'الحساب'};
+const TK_ST={open:'مفتوحة',in_progress:'بانتظار الطالب',resolved:'مغلقة'};
+const tkNewA=x=>!!x.last_student_at&&(!x.staff_seen_at||x.last_student_at>x.staff_seen_at);
+function supportView(){
+  if(S.tickets===null)return `<h2>الدعم</h2><div class="card err">تعذّر تحميل التذاكر (يلزم تشغيل 012).</div>`;
+  if(S.tk){
+    const x=S.tickets.find(y=>y.id===S.tk.id)||{};
+    return `<button class="btn ghost sm" data-a="tkback">← رجوع</button>
+    <div class="card"><div class="row"><div><div class="big">${esc(nm(x.student))}</div><div class="mut"><bdi dir="ltr">${esc(x.student?.phone||'')}</bdi> · <bdi dir="ltr">${esc(x.student?.email||'')}</bdi></div></div>
+     <span class="chip">${TK_ST[x.status]||esc(x.status)}</span></div>
+     <div class="mut">${esc(TK_CAT[x.category]||x.category)} · ${dt(x.created_at)}</div></div>
+    ${(S.tk.msgs||[]).map(m=>`<div class="card" style="${m.is_staff?'border-color:var(--pri)':''}"><div class="mut">${m.is_staff?'فريق مدار':'الطالب'} · ${dt(m.created_at)}</div>
+      <div dir="auto" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(m.body)}</div>${m.attachment_path?`<div><a href="#" data-a="tkimg" data-v="${esc(m.attachment_path)}">عرض الصورة</a></div>`:''}</div>`).join('')}
+    <div class="card"><label>الرد</label><textarea id="tk_b" maxlength="3000" placeholder="اكتب الرد للطالب"></textarea>
+     <div class="acts"><button class="btn" data-a="tkreply" data-v="in_progress">إرسال (بانتظار الطالب)</button><button class="btn ghost" data-a="tkreply" data-v="resolved">إرسال وإغلاق</button>
+     ${x.status==='resolved'?`<button class="btn ghost" data-a="tkreply" data-v="open">إعادة فتح</button>`:`<button class="btn bad" data-a="tkclose">إغلاق من غير رد</button>`}</div></div>`;
+  }
+  const f=S.tkf||'open',L=S.tickets.filter(x=>x.status===f);
+  const n=k=>S.tickets.filter(x=>x.status===k).length;
+  return `<h2>الدعم</h2>
+  <div class="acts" style="margin:-4px 0 12px">${Object.entries(TK_ST).map(([k,l])=>`<button class="btn sm ${f===k?'':'ghost'}" data-a="tkf" data-v="${k}">${l} (${n(k)})</button>`).join('')}</div>
+  ${L.map(x=>`<div class="card" data-a="tk" data-v="${x.id}" style="cursor:pointer"><div class="row"><div style="min-width:0"><div class="big">${esc(nm(x.student))}${tkNewA(x)?' <span class="cnt">جديد</span>':''}</div>
+    <div class="mut">${esc(TK_CAT[x.category]||x.category)} · ${dt(x.updated_at)}</div></div></div>
+    <div dir="auto" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.subject)}</div></div>`).join('')||'<div class="card mut">لا توجد تذاكر.</div>'}
+  <div class="row" style="margin-top:22px"><h2>الأسئلة الشائعة</h2><button class="btn sm" data-a="faqadd">إضافة سؤال</button></div>
+  ${S.faq.map(q=>`<div class="card"><div class="row"><div style="min-width:0"><div class="big" dir="auto">${esc(q.question_en||q.question_ar)}</div>${q.question_en&&q.question_ar?`<div class="mut">${esc(q.question_ar)}</div>`:''}</div>
+    <span class="chip">${q.is_published?'منشور':'مخفي'}</span></div>
+    <div class="acts"><button class="btn ghost sm" data-a="faqedit" data-v="${q.id}">تعديل</button><button class="btn bad sm" data-a="faqdel" data-v="${q.id}">حذف</button></div></div>`).join('')||'<div class="card mut">لا توجد أسئلة.</div>'}`;
+}
+const faqFields=q=>[{k:'question_en',l:'السؤال (إنجليزي)',d:q.question_en},{k:'answer_en',l:'الإجابة (إنجليزي)',ta:1,d:q.answer_en},
+  {k:'question_ar',l:'السؤال (عربي)',r:1,d:q.question_ar},{k:'answer_ar',l:'الإجابة (عربي)',ta:1,r:1,d:q.answer_ar},
+  {k:'sort_order',l:'الترتيب',t:'number',d:q.sort_order??S.faq.length+1},{k:'is_published',l:'الحالة',o:[['true','منشور'],['false','مخفي']],d:String(q.is_published??true)}];
+const faqRow=v=>({question_en:v.question_en.trim()||null,answer_en:v.answer_en.trim()||null,question_ar:v.question_ar.trim(),answer_ar:v.answer_ar.trim(),
+  sort_order:parseInt(v.sort_order,10)||0,is_published:v.is_published==='true'});
+
 function render(){
   const app=$('#app');
   if(!S.user){app.innerHTML=loginView();return}
   if(S.admin===null){app.innerHTML='<div class="login mut">جارٍ التحميل…</div>';return}
   if(!S.admin){app.innerHTML=`<div class="login"><p class="err">هذا الحساب ليس حساب مسؤول.</p><button class="btn" data-a="logout">خروج</button></div>`;return}
   const pend=S.reqs.filter(r=>r.status==='pending').length;
-  const T=[['home','الرئيسية'],['pay','الدفع'],['students','الطلاب'],['reopen','إعادة الفتح'],['risk','المخاطر'],...(S.ledgerOn?[['acc','الحسابات']]:[]),['content','المحتوى'],['learning','التعلّم'],['codes','الأكواد']];
-  const cnt={acc:S.ledgerOn?(S.pendingAct.students||[]).length:0,pay:pend,reopen:S.reopens.length,risk:S.risks.filter(r=>r.level==='high'||r.level==='critical').length};
+  const T=[['home','الرئيسية'],['pay','الدفع'],['students','الطلاب'],['reopen','إعادة الفتح'],['risk','المخاطر'],...(S.ledgerOn?[['acc','الحسابات']]:[]),['support','الدعم'],['content','المحتوى'],['learning','التعلّم'],['codes','الأكواد']];
+  const cnt={acc:S.ledgerOn?(S.pendingAct.students||[]).length:0,pay:pend,support:(S.tickets||[]).filter(x=>x.status==='open').length,reopen:S.reopens.length,risk:S.risks.filter(r=>r.level==='high'||r.level==='critical').length};
   app.innerHTML=`<div class="shell"><nav><div class="brand"><div class="logo"></div><div><b>مدار</b><span>لوحة التحكم</span></div></div>
    ${T.map(([k,t])=>`<button class="t ${S.tab===k?'on':''}" data-a="tab" data-v="${k}">${t}${cnt[k]?`<span class="cnt">${cnt[k]}</span>`:''}</button>`).join('')}
    <div class="sp"></div><button class="t" data-a="logout">خروج</button></nav>
-   <main>${({home:homeView,pay:payView,students:studentsView,content:contentView,learning:learningView,codes:codesView,reopen:reopenView,risk:riskView,acc:accView}[S.tab]||homeView)()}</main></div>`;
+   <main>${({home:homeView,pay:payView,students:studentsView,content:contentView,learning:learningView,codes:codesView,reopen:reopenView,risk:riskView,acc:accView,support:supportView}[S.tab]||homeView)()}</main></div>`;
 }
 
 const A={
   close:closeModal,
-  tab(v){S.tab=v;render()},filter(v){S.filter=v;render()},
+  tab(v){S.tab=v;S.tk=null;render()},filter(v){S.filter=v;render()},
+  tkf(v){S.tkf=v;render()},
+  async tkback(){S.tk=null;await load();render()},
+  async tk(id){
+    try{const m=await ok(sb.from('support_messages').select('*').eq('ticket_id',id).order('created_at'));
+      S.tk={id,msgs:m};render();window.scrollTo(0,0);
+      await sb.from('support_tickets').update({staff_seen_at:new Date().toISOString()}).eq('id',id);
+      const x=S.tickets.find(y=>y.id===id);if(x)x.staff_seen_at=new Date().toISOString();
+    }catch(e){toast(e.message)}
+  },
+  async tkimg(path){const w=window.open('about:blank','_blank');const {data,error}=await sb.storage.from('support').createSignedUrl(path,300);
+    if(error||!data){if(w)w.close();toast('تعذّر فتح الصورة');return}if(w)w.location.href=data.signedUrl;else location.href=data.signedUrl},
+  async tkreply(st){
+    const b=($('#tk_b').value||'').trim();
+    if(!b&&st!=='open'){toast('يُرجى كتابة الرد');return}
+    try{await ok(sb.rpc('admin_reply_ticket',{p_ticket:S.tk.id,p_body:b||null,p_status:st}));await load();await A.tk(S.tk.id);
+      toast(st==='resolved'?'تم الإرسال وإغلاق التذكرة':st==='open'?'أُعيد فتح التذكرة':'تم إرسال الرد')}catch(e){toast(e.message)}
+  },
+  async tkclose(){if(!confirm('إغلاق التذكرة من غير رد؟'))return;
+    try{await ok(sb.rpc('admin_reply_ticket',{p_ticket:S.tk.id,p_body:null,p_status:'resolved'}));await load();await A.tk(S.tk.id);toast('تم إغلاق التذكرة')}catch(e){toast(e.message)}},
+  faqadd(){formModal('سؤال جديد',faqFields({}),'إضافة',async v=>{await ok(sb.from('faq_items').insert(faqRow(v)));await load();render();toast('تمت الإضافة')})},
+  faqedit(id){const q=S.faq.find(x=>x.id===id);if(!q)return;
+    formModal('تعديل السؤال',faqFields(q),'حفظ',async v=>{await ok(sb.from('faq_items').update(faqRow(v)).eq('id',id));await load();render();toast('تم الحفظ')})},
+  async faqdel(id){if(!confirm('حذف السؤال نهائيًا؟'))return;try{await ok(sb.from('faq_items').delete().eq('id',id));await load();render();toast('تم الحذف')}catch(e){toast(e.message)}},
   async logout(){await sb.auth.signOut()},
   async review(id){
     const r=S.reqs.find(x=>x.id===id);
