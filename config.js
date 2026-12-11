@@ -16,6 +16,8 @@
     SUPPORT_EMAIL: 'support@madareng.net',
     // publishable keys: آمنة في المتصفح
     SUPABASE_URL: STAGING ? 'https://dpbakjkchjwqtehekuci.supabase.co' : 'https://dkuxxestxjmlplhodayi.supabase.co',
+    // Turnstile (§11): site key مش سر. على *.pages.dev المفتاح التجريبي الرسمي من Cloudflare (بيعدّي دايمًا)
+    TURNSTILE_SITE_KEY: STAGING ? '1x00000000000000000000AA' : '0x4AAAAAAGoNp8GeQP6-6_0K',
     SUPABASE_KEY: STAGING ? 'sb_publishable_QJnD8mVmPhtafquym10-gg_zqCMblw0' : 'sb_publishable_V06uZdHHbVbRrRei6jJ9XA_G-c7Eabm',
   });
   if (STAGING) {
