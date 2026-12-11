@@ -29,6 +29,9 @@
   <li><strong>Account data:</strong> email address, full name, phone number, and password (stored in hashed form by our authentication provider).</li>
   <li><strong>Device data:</strong> a device identifier and device name, used to limit the number of devices per account.</li>
   <li><strong>Usage data:</strong> which lessons you play, when, from which device, and your IP address.</li>
+  <li><strong>Learning activity:</strong> the minutes of video you actually watch, when you open the app or the website, the devices you use (device model, system version and app version), and the files you open or download.</li>
+  <li><strong>Payment and attendance records:</strong> amounts paid, the payment receipts you upload, and attendance records. Only administrators can see these records.</li>
+  <li><strong>Support messages:</strong> the messages and images you send in support tickets.</li>
 </ul>
 
 <h2>Why we collect it</h2>
@@ -40,16 +43,17 @@
 </ul>
 
 <h2>Service providers</h2>
-<p>We use <strong>Supabase</strong> for the account database and authentication. It processes data on our behalf.</p>
+<p>We use <strong>Supabase</strong> for the account database, authentication, and storage of payment receipts and support images. It processes data on our behalf.</p>
 <p>Course videos are hosted and played by <strong>VdoCipher</strong> (encrypted video hosting with DRM). It processes playback data, such as your IP address and device information, on our behalf.</p>
 <p>While the app is being tested, some lessons may be hosted on <strong>YouTube</strong> as unlisted videos and play inside the app through the YouTube embedded player. When you watch one of these videos, YouTube (Google) may collect data such as your IP address and device information under its own terms. See the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a> and the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.</p>
+<p><strong>Cloudflare</strong> hosts the website and stores course files (Cloudflare R2). <strong>Cloudflare Turnstile</strong> checks that sign-up, sign-in and password-reset requests come from a person, and processes your IP address and browser or device information to do so.</p>
 <p>We do not sell your data and we do not show advertising or use tracking for advertising.</p>
 
 <h2>Screen recording</h2>
 <p>The app detects screen recording and screen mirroring. While either is active, it stops video playback and may hide the app's content.</p>
 
 <h2>Retention and deletion</h2>
-<p>Your data is kept while your account is active. You can delete your account and all associated data at any time inside the app: <strong>Account tab → Delete account</strong>. Deletion is permanent. You can also request deletion by emailing us.</p>
+<p>The activity log (app and website opens, file opens and downloads, and other in-app events) is deleted automatically after 180 days. Other data is kept while your account is active. You can delete your account and all associated data at any time inside the app: <strong>Account tab → Delete account</strong>. Deletion is permanent. You can also request deletion by emailing us.</p>
 
 <h2>Children</h2>
 <p>The app is intended for university students and is not directed at children under 13.</p>
@@ -68,6 +72,9 @@
   <li><strong>بيانات الحساب:</strong> البريد الإلكتروني، الاسم الكامل، رقم الهاتف، وكلمة المرور (تُخزَّن مشفّرة لدى مزوّد المصادقة).</li>
   <li><strong>بيانات الجهاز:</strong> معرّف الجهاز واسمه، لتحديد عدد الأجهزة المسموح بها لكل حساب.</li>
   <li><strong>بيانات الاستخدام:</strong> المواضيع التي تشغّلها ووقت التشغيل والجهاز المستخدم وعنوان IP.</li>
+  <li><strong>نشاط التعلّم:</strong> عدد دقائق الفيديو التي تشاهدها فعليًا، وأوقات فتح التطبيق أو الموقع، والأجهزة التي تستخدمها (طراز الجهاز وإصدار النظام وإصدار التطبيق)، والملفات التي تفتحها أو تنزّلها.</li>
+  <li><strong>سجلات الدفع والحضور:</strong> المبالغ المدفوعة، وإيصالات الدفع التي ترفعها، وسجلات الحضور. ولا يطّلع على هذه السجلات إلا المسؤولون.</li>
+  <li><strong>رسائل الدعم:</strong> الرسائل والصور التي ترسلها في تذاكر الدعم.</li>
 </ul>
 
 <h2>لماذا نجمعها</h2>
@@ -79,16 +86,17 @@
 </ul>
 
 <h2>مزوّدو الخدمة</h2>
-<p>نستخدم <strong>Supabase</strong> لقاعدة بيانات الحسابات والمصادقة، ويعالج البيانات نيابة عنا.</p>
+<p>نستخدم <strong>Supabase</strong> لقاعدة بيانات الحسابات والمصادقة وتخزين إيصالات الدفع وصور الدعم، ويعالج البيانات نيابة عنا.</p>
 <p>فيديوهات الدورات مستضافة على <strong>VdoCipher</strong> (استضافة فيديو مشفّرة بتقنية DRM)، ويعالج بيانات التشغيل مثل عنوان IP ومعلومات الجهاز نيابة عنا.</p>
 <p>خلال فترة تجربة التطبيق، قد تكون بعض المواضيع مستضافة على <strong>YouTube</strong> كفيديوهات غير مدرجة (unlisted)، وتُشغَّل داخل التطبيق عبر مشغّل YouTube المدمج. عند مشاهدة هذه الفيديوهات قد يجمع YouTube (Google) بيانات مثل عنوان IP ومعلومات الجهاز وفق شروطه الخاصة. راجع <a href="https://www.youtube.com/t/terms">شروط خدمة YouTube</a> و<a href="https://policies.google.com/privacy">سياسة خصوصية Google</a>.</p>
+<p>تستضيف <strong>Cloudflare</strong> الموقع وتخزّن ملفات الدورات (Cloudflare R2). وتتحقق خدمة <strong>Cloudflare Turnstile</strong> من أن طلبات إنشاء الحساب وتسجيل الدخول واستعادة كلمة المرور صادرة عن شخص، وتعالج لذلك عنوان IP ومعلومات المتصفح أو الجهاز.</p>
 <p>نحن لا نبيع بياناتك ولا نعرض إعلانات ولا نستخدم التتبع لأغراض إعلانية.</p>
 
 <h2>تسجيل الشاشة</h2>
 <p>يكتشف التطبيق تسجيل الشاشة ومشاركتها. طوال فترة حدوث ذلك يتوقف تشغيل الفيديو، وقد يُخفي التطبيق محتواه.</p>
 
 <h2>الاحتفاظ بالبيانات والحذف</h2>
-<p>نحتفظ ببياناتك طالما حسابك نشط. يمكنك حذف حسابك وكل بياناته في أي وقت من داخل التطبيق: <strong>تبويب حسابي ← حذف الحساب</strong>. الحذف نهائي. ويمكنك أيضًا طلب الحذف بمراسلتنا.</p>
+<p>يُحذف سجل النشاط (فتح التطبيق والموقع، وفتح الملفات وتنزيلها، وغيرها من الأحداث داخل التطبيق) تلقائيًا بعد 180 يومًا. وفيما عدا ذلك، نحتفظ ببياناتك طالما حسابك نشط. يمكنك حذف حسابك وكل بياناته في أي وقت من داخل التطبيق: <strong>تبويب حسابي ← حذف الحساب</strong>. الحذف نهائي. ويمكنك أيضًا طلب الحذف بمراسلتنا.</p>
 
 <h2>الأطفال</h2>
 <p>التطبيق موجّه لطلاب الجامعات وليس للأطفال دون 13 عامًا.</p>

@@ -108,6 +108,16 @@ const $=s=>document.querySelector(s);
 const S={user:null,tab:'lessons',bind:'ok',courses:[],lessons:[],files:[],offers:[],cfg:{},reqs:[],announcements:[],meetings:[],quizzes:[],signup:false,msg:'',err:'',view:null,pay:null,busy:false};
 
 
+// بند 9 (§10): web_open مرة لكل فتح للصفحة بحساب، أو رجوع للتبويب بعد 30 دقيقة. من غير بيانات شخصية.
+let webOpenUser=null,hiddenAt=null;
+function logWebOpen(resumed){
+  if(!S.user||(!resumed&&webOpenUser===S.user.id))return;webOpenUser=S.user.id;
+  sb.rpc('log_event',{p_type:'web_open',p_data:{platform:'web',mobile:matchMedia('(pointer:coarse)').matches,lang,...(resumed?{resumed:true}:{})}}).then(()=>{},()=>{});
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){hiddenAt=Date.now();return}
+  if(hiddenAt&&Date.now()-hiddenAt>=30*60*1000)logWebOpen(true);hiddenAt=null;
+});
 async function boot(){
   if(!S.user){render();return}
   S.view=null;S.pay=null;
@@ -116,6 +126,7 @@ async function boot(){
   const st=pr.data&&pr.data.account_status;
   S.bind=pr.error?'error':(st==='suspended'||st==='blocked')?'disabled':'ok';
   if(S.bind==='ok'){await Promise.all([loadAll(),loadWm(pr.data&&pr.data.phone)])}
+  if(S.bind==='ok')logWebOpen();
   render();
 }
 // العلامة المائية على الملفات: get_watermark_info('pdf') ← الاسم + الرقم كامل + كود الطالب (من غير الإيميل)
