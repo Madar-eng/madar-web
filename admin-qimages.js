@@ -34,17 +34,17 @@ async function qiRead(file, text) {
   return { qs, images };
 }
 
-// صورة واحدة من السؤال ← {key, alt, blob, sha, ext} أو null؛ أي مشكلة = خطأ برقم السؤال
+// صورة واحدة من السؤال ← {key, alt, blob, sha, ext} أو null؛ أي مشكلة = خطأ برقم السؤال (what(n) = اسم الصورة)
 async function qiImage(img, images, n, what) {
   if (img == null) return null;
   const path = typeof img === 'string' ? img : img.path;
   const alt = typeof img === 'object' && img.alt != null ? String(img.alt).trim().slice(0, 500) : null;
-  if (typeof path !== 'string' || !path) throw new Error(`${what} غير صحيحة في السؤال رقم ${n}`);
+  if (typeof path !== 'string' || !path) throw new Error(`${what(n)} غير صحيحة`);
   const blob = images[path];
-  if (!blob) throw new Error(`${what} في السؤال رقم ${n} غير موجودة في الـ zip: ${path}`);
+  if (!blob) throw new Error(`${what(n)} غير موجودة في الـ zip: ${path}`);
   const ext = path.split('.').pop().toLowerCase();
-  if (!QI_EXT.includes(ext)) throw new Error(`${what} في السؤال رقم ${n} يجب أن تكون PNG أو JPG أو WebP`);
-  if (blob.size > QI_MAX) throw new Error(`${what} في السؤال رقم ${n} أكبر من 2 MB`);
+  if (!QI_EXT.includes(ext)) throw new Error(`${what(n)} يجب أن تكون PNG أو JPG أو WebP`);
+  if (blob.size > QI_MAX) throw new Error(`${what(n)} أكبر من 2 MB`);
   const sha = await impSha256(blob);
   return { key: `files/${sha}.${ext}`, alt: alt || null, blob, sha, ext };
 }
@@ -85,8 +85,8 @@ Object.assign(A, {
         // المحتوى إنجليزي (مراجعة 4): صح وغلط = True/False
         if (x.type === 'tf' || typeof ans === 'boolean' || ans === 'true' || ans === 'false') { opts = ['True', 'False']; ans = (ans === true || ans === 'true') ? 0 : 1; }
         if (!body || !Array.isArray(opts) || opts.length < 2 || opts.length > 6 || !Number.isInteger(ans) || ans < 0 || ans >= opts.length) throw new Error('سؤال غير صحيح رقم ' + (i + 1));
-        const qi = await qiImage(x.image, images, i + 1, 'صورة السؤال');
-        const ei = await qiImage(x.explain_image, images, i + 1, 'صورة الشرح');
+        const qi = await qiImage(x.image, images, i + 1, n => 'صورة السؤال رقم ' + n);
+        const ei = await qiImage(x.explain_image, images, i + 1, n => 'صورة الشرح في السؤال رقم ' + n);
         for (const im of [qi, ei]) if (im) ups[im.key] = im;
         rows.push({ quiz_id: id, question_order: base + i, question_text: body, options: opts.map(String), correct_option: ans, explanation: x.explain || x.explanation || null,
           // الأعمدة الجديدة (008 و013) بتتبعت بس لو موجودة، عشان الإنتاج قبلها ما يرفضش العمود
