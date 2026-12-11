@@ -106,9 +106,15 @@ function impView() {
     body += `<h4 class="err">الملف لا يطابق الصيغة (${st.schemaErrs.length})</h4>` + st.schemaErrs.slice(0, 50).map(e =>
       `<div class="card err" style="margin:4px 0" dir="ltr"><b>${esc(e.instancePath || '/')}</b> ${esc(e.message || '')}${e.params && e.params.additionalProperty ? ': ' + esc(e.params.additionalProperty) : ''}${e.params && e.params.allowedValues ? ': ' + esc(e.params.allowedValues.join(', ')) : ''}</div>`).join('');
   }
+  const newFiles = impNewFiles();
   if (st.final) {
     body += `<h4>تم الاستيراد</h4>` + impReportTable(st.final, true)
-      + `<div class="mut">العناصر الجديدة محفوظة كمسودّة، ويمكن نشرها من «المحتوى».</div>`;
+      + `<div class="mut">العناصر الجديدة محفوظة كمسودّة، ويمكن نشرها من «المحتوى»${newFiles.length ? '، أو نشر الملفات الجديدة من هنا مباشرة' : ''}.</div>`;
+    if (st.published != null) {
+      body += `<div class="card" style="margin:8px 0">تم نشر ${arCount(st.published, 'ملف', 'ملفين', 'ملفات', 'ملفًا')}.`
+        + (st.hiddenParents ? ` <span class="err">${arCount(st.hiddenParents, 'ملف', 'ملفان', 'ملفات', 'ملفًا')} في موضوع أو فصل غير منشور، ولن ${st.hiddenParents === 1 ? 'يظهر' : 'تظهر'} للطلبة حتى نشره.</span>` : '')
+        + `</div>`;
+    }
   } else if (st.dry) {
     body += `<h4>نتيجة التجربة (لم يُحفظ شيء)</h4>` + impReportTable(st.dry, false);
   }
@@ -119,6 +125,7 @@ function impView() {
     <div class="acts">
       ${canDry ? `<button class="btn ${canRun ? 'ghost' : ''}" data-a="impdry" ${st.busy ? 'disabled' : ''}>تجربة</button>` : ''}
       ${canDry ? `<button class="btn" data-a="imprun" ${canRun && !st.busy ? '' : 'disabled'}>استيراد</button>` : ''}
+      ${st.final && newFiles.length ? `<button class="btn" data-a="imppub" ${st.busy || st.published != null ? 'disabled' : ''}>نشر الملفات الجديدة (<bdi>${newFiles.length}</bdi>)</button>` : ''}
       ${rep ? `<button class="btn ghost" data-a="impjson">تنزيل التقرير (JSON)</button>` : ''}
       <button class="btn ghost" data-a="impclose" ${st.busy ? 'disabled' : ''}>إغلاق</button>
     </div>`;
@@ -145,6 +152,11 @@ async function impPick(file) {
     }
   } catch (x) { IMP.readErr = x.message || 'تعذّرت قراءة الملف.'; }
   IMP.busy = false; IMP.step = ''; impRender();
+}
+
+// الملفات اللي الاستيراد الحقيقي أضافها (مسودّة). التعديل على ملف موجود ما بيغيّرش حالة نشره.
+function impNewFiles() {
+  return ((IMP.final && IMP.final.items) || []).filter(it => it.type === 'file' && it.action === 'add' && it.external_id).map(it => it.external_id);
 }
 
 async function impCall(dry) {
@@ -204,6 +216,35 @@ Object.assign(A, {
       await load(); render();
       // render() بيرسم الصفحة بس؛ الـ modal فاضل مفتوح بالتقرير
       impRender();
+      return;
+    } catch (x) { toast(x.message || 'حدث خطأ'); }
+    IMP.busy = false; IMP.step = ''; impRender();
+  },
+  // «نشر الملفات الجديدة»: الملفات المضافة في الاستيراد ده بس (طول السنة: موضوع اتشرح ← استيراد ← نشر من نفس الشاشة)
+  async imppub() {
+    const ids = impNewFiles();
+    if (IMP.busy || !ids.length || IMP.published != null) return;
+    IMP.busy = true; IMP.step = 'جارٍ النشر…'; impRender();
+    try {
+      const rows = await ok(sb.from('lesson_files').update({ is_published: true }).in('external_id', ids).eq('is_published', false)
+        .select('id,lesson_id,chapter_id'));
+      // الملف بيظهر للطالب بس لو موضوعه وفصله منشورين
+      const lids = [...new Set(rows.map(r => r.lesson_id).filter(Boolean))];
+      const cids = [...new Set(rows.map(r => r.chapter_id).filter(Boolean))];
+      const ls = lids.length ? await ok(sb.from('lessons').select('id,is_published,chapter_id').in('id', lids)) : [];
+      const lp = Object.fromEntries(ls.map(l => [l.id, l]));
+      const allCh = [...new Set([...cids, ...ls.map(l => l.chapter_id).filter(Boolean)])];
+      const chs = allCh.length ? await ok(sb.from('chapters').select('id,is_published').in('id', allCh)) : [];
+      const cp = Object.fromEntries(chs.map(c => [c.id, c.is_published]));
+      IMP.hiddenParents = rows.filter(r => {
+        const l = r.lesson_id && lp[r.lesson_id];
+        const ch = r.chapter_id || (l && l.chapter_id);
+        return (r.lesson_id && !(l && l.is_published)) || (ch && cp[ch] === false);
+      }).length;
+      IMP.published = rows.length;
+      toast('تم نشر ' + arCount(rows.length, 'ملف', 'ملفين', 'ملفات', 'ملفًا'));
+      IMP.busy = false; IMP.step = ''; impRender();
+      await load(); render(); impRender();
       return;
     } catch (x) { toast(x.message || 'حدث خطأ'); }
     IMP.busy = false; IMP.step = ''; impRender();
