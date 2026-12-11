@@ -587,23 +587,7 @@ const A={
     formModal('اختبار MCQ',[{k:'course_id',l:'المادة',o:S.courses.map(c=>[c.id,c.title_en||c.title_ar])},{k:'lesson_id',l:'الموضوع (اختياري)',o:[['','بدون موضوع'],...S.lessons.map(l=>[l.id,l.title_en||l.title_ar])]},{k:'title',l:'عنوان الاختبار',r:1},{k:'description',l:'وصف مختصر'},{k:'pass_percent',l:'نسبة النجاح',t:'number',d:'50',r:1}],'إنشاء',async v=>{await ok(sb.from('quizzes').insert({course_id:v.course_id,lesson_id:v.lesson_id||null,title:v.title,description:v.description||null,pass_percent:parseInt(v.pass_percent,10)||50,status:'draft',created_by:S.user.id}));await load();render();toast('تم إنشاء الاختبار. يمكن الآن رفع ملف PDF وتوليد الأسئلة')});
   },
   async pubquiz(id){const x=S.quizzes.find(q=>q.id===id);await ok(sb.from('quizzes').update({status:x.status==='published'?'draft':'published'}).eq('id',id));await load();render()},
-  importquiz(id){
-    formModal('استيراد أسئلة (JSON)',[{k:'json',l:'لصق JSON الأسئلة (يمكن تجهيزه من أي ملف PDF)',ta:1,r:1,p:'{"questions":[{"q":"Question (English)","options":["A","B","C","D"],"answer":1,"explain":"Explanation","explain_ar":"الشرح بالعربية"}]}'}],'استيراد',async v=>{
-      let d;try{d=JSON.parse(v.json)}catch(e){throw new Error('JSON غير صحيح')}
-      const qs=Array.isArray(d)?d:d.questions;if(!Array.isArray(qs)||!qs.length)throw new Error('لا توجد أسئلة');
-      const base=(await ok(sb.from('quiz_questions').select('id').eq('quiz_id',id))).length;
-      const rows=qs.map((x,i)=>{
-        const body=String(x.q||x.question||x.question_text||'').trim();let opts=x.options,ans=x.answer;
-        // المحتوى إنجليزي (مراجعة 4): صح وغلط = True/False
-        if(x.type==='tf'||typeof ans==='boolean'||ans==='true'||ans==='false'){opts=['True','False'];ans=(ans===true||ans==='true')?0:1}
-        if(!body||!Array.isArray(opts)||opts.length<2||opts.length>6||!Number.isInteger(ans)||ans<0||ans>=opts.length)throw new Error('سؤال غير صحيح رقم '+(i+1));
-        return{quiz_id:id,question_order:base+i,question_text:body,options:opts.map(String),correct_option:ans,explanation:x.explain||x.explanation||null,
-          // الشرح العربي (008): بيتبعت بس لو موجود، عشان الإنتاج قبل 008 ما يرفضش العمود
-          ...((x.explain_ar||x.explanation_ar)?{explanation_ar:x.explain_ar||x.explanation_ar}:{}),points:(Number.isInteger(x.points)&&x.points>0)?x.points:1};
-      });
-      await ok(sb.from('quiz_questions').insert(rows));await load();render();toast('تم استيراد '+arCount(rows.length,'سؤال','سؤالين','أسئلة','سؤالًا'));
-    });
-  },
+  // importquiz: في admin-qimages.js (zip بالصور، أو JSON زي الأول)
   genquiz(id){
     formModal('توليد أسئلة من PDF',[{k:'pdf',l:'ملف PDF',t:'file',r:1,a:'application/pdf'},{k:'count',l:'عدد الأسئلة',t:'number',d:'10',r:1}],'توليد',async v=>{const f=v.pdf;if(!f||f.type!=='application/pdf')throw new Error('يُرجى اختيار ملف PDF');const ab=await f.arrayBuffer();const pdf=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');const doc=await pdf.getDocument({data:ab}).promise;let text='';for(let i=1;i<=doc.numPages;i++){const p=await doc.getPage(i);const c=await p.getTextContent();text+=c.items.map(x=>x.str).join(' ')+'\n'};const res=await sb.functions.invoke('generate-mcq-from-pdf',{body:{quiz_id:id,pdf_text:text,count:parseInt(v.count,10)||10}});if(res.error)throw res.error;await load();render();toast(`تم توليد ${arCount(res.data?.count||0,'سؤال','سؤالين','أسئلة','سؤالًا')}`)});
   },
@@ -661,5 +645,7 @@ document.addEventListener('submit',async e=>{
 <!-- phase1/import: استيراد مادة (008). المكتبات من نفس الموقع (Ajv 8.17.1 + JSZip 3.10.1) -->
 <script src="vendor/import-libs.js"></script>
 <script src="admin-import.js"></script>
+<!-- phase1/qimages: استيراد أسئلة بالصور (013) -->
+<script src="admin-qimages.js"></script>
 </body>
 </html>
