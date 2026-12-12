@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<link rel="canonical" href="https://madareng.net/delete-account">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b4dff">
+<title>Delete account | Madar Eng</title>
+<meta name="description" content="Delete your Madar Eng account and its data. حذف حساب مدار وبياناته.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🪐%3C/text%3E%3C/svg%3E">
+<style>
+:root{--bg:#f5f7fb;--card:#fff;--fg:#14181f;--mut:#667085;--line:#e3e8ef;--pri:#1b4dff;--onpri:#fff;--ok:#12805c;--bad:#c01048;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--card:#161b22;--fg:#e6edf3;--mut:#8b98a8;--line:#2a313c;--pri:#5b82ff;--onpri:#0d1117;--ok:#4ade80;--bad:#fb7185}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,"Segoe UI",Tahoma,Arial,sans-serif}
+main{max-width:520px;margin:0 auto;padding:24px 14px 48px}
+h1{font-size:1.5rem;margin:8px 0 0}h2{font-size:1.1rem;margin:0 0 8px}ul{margin:0;padding-inline-start:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px}
+.btn{display:block;width:100%;text-align:center;text-decoration:none;appearance:none;border:0;background:var(--pri);color:var(--onpri);border-radius:10px;padding:11px 16px;font:inherit;font-weight:600;cursor:pointer;margin-top:8px}
+.btn.bad{background:var(--bad)}.btn.ghost{background:transparent;color:var(--pri);border:1px solid var(--line)}.btn:disabled{opacity:.5}
+input{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);font:inherit;margin:4px 0 10px}
+label,.mut{font-size:.9rem;color:var(--mut)}a{color:var(--pri)}
+.err{color:var(--bad);margin:4px 0}.ok{color:var(--ok)}.top{display:flex;justify-content:flex-end;font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+<div class="top"><a href="#" id="lang"></a></div>
+<h1 id="title"></h1><p class="mut" id="intro"></p>
+<div class="card" id="box"></div>
+<div class="card" id="info"></div>
+</main>
+<script src="config.js"></script>
+<script src="captcha.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
+<script>
+// حذف الحساب من الويب من غير التطبيق (شرط Google Play). الدخول هنا مش بيتحفظ (persistSession:false)،
+// والحذف بنفس delete_my_account() بتاعة التطبيق. القايمتين تحت لازم يفضلوا مطابقين للي الدالة بتعمله فعلًا.
+const sb=supabase.createClient(MADAR.SUPABASE_URL,MADAR.SUPABASE_KEY,
+  {auth:{detectSessionInUrl:false,persistSession:false,autoRefreshToken:false}});
+const MAIL=MADAR.SUPPORT_EMAIL;
+const TX={
+en:{title:'Delete your account',app:'Madar Eng',lang:'العربية',
+ intro:'Delete your Madar Eng account from this page. You do not need the app.',
+ signin:'1. Sign in',email:'Email',pass:'Password',go:'Sign in',forgot:'Forgot password?',
+ step2:'2. Confirm',as:'Signed in as',word:'DELETE',type:'Type DELETE to confirm',
+ warn:'Deletion is permanent. You will lose access to your courses, and it cannot be undone.',
+ del:'Delete my account',cancel:'Cancel',done:'Your account was deleted.',
+ e_login:'Wrong email or password.',e_captcha:'The security check did not finish. Try again.',e_generic:'Something went wrong. Try again.',
+ gone:'What is deleted',kept:'What is kept',
+ goneL:['Your account: email, name, phone number and password','Your access to courses, chapters and topics','Progress, notes, quiz attempts and reviews','Registered devices and playback history','Support tickets and their messages','Payment requests and attendance records'],
+ keptL:['Financial records (amount, date, payment method) for accounting. They are no longer linked to your account.','Uploaded payment receipts, for accounting','Security log entries, which may include your email and device name, to investigate misuse','The activity log, no longer linked to your account, until it is removed after 250 days'],
+ mail:'To request deletion without signing in, or to ask us to remove images you sent to support, email'},
+ar:{title:'حذف الحساب',app:'مدار',lang:'English',
+ intro:'يمكنك حذف حسابك في «مدار» من هذه الصفحة دون الحاجة إلى التطبيق.',
+ signin:'1. تسجيل الدخول',email:'البريد الإلكتروني',pass:'كلمة المرور',go:'تسجيل الدخول',forgot:'نسيت كلمة المرور؟',
+ step2:'2. التأكيد',as:'الحساب:',word:'حذف',type:'اكتب كلمة «حذف» للتأكيد',
+ warn:'الحذف نهائي ولا يمكن التراجع عنه، وستفقد صلاحية الوصول إلى موادك.',
+ del:'حذف حسابي',cancel:'إلغاء',done:'تم حذف حسابك.',
+ e_login:'البريد الإلكتروني أو كلمة المرور غير صحيحة.',e_captcha:'لم يكتمل التحقق الأمني. يُرجى المحاولة مرة أخرى.',e_generic:'حدثت مشكلة، يُرجى المحاولة مرة أخرى.',
+ gone:'ما يتم حذفه',kept:'ما يتم الاحتفاظ به',
+ goneL:['بيانات الحساب: البريد الإلكتروني والاسم ورقم الهاتف وكلمة المرور','صلاحيات المواد والفصول والمواضيع','التقدّم والملاحظات ومحاولات الاختبارات والمراجعات','الأجهزة المسجّلة وسجل التشغيل','تذاكر الدعم ورسائلها','طلبات الدفع وسجلات الحضور'],
+ keptL:['السجلات المالية (المبلغ والتاريخ وطريقة الدفع) لأغراض المحاسبة، دون ارتباطها بحسابك','إيصالات الدفع التي رفعتها، لأغراض المحاسبة','قيود سجل الحماية، وقد تتضمن بريدك الإلكتروني واسم جهازك، للتحقيق في إساءة الاستخدام','سجل النشاط، دون ارتباطه بحسابك، حتى حذفه بعد 250 يومًا'],
+ mail:'لطلب الحذف دون تسجيل الدخول، أو لطلب إزالة الصور التي أرسلتها إلى الدعم، راسلنا على'}
+};
+let lang='en';try{lang=localStorage.getItem('lang')==='ar'?'ar':'en'}catch(e){}
+const t=k=>TX[lang][k];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let state='login',err='',busy=false,email='',typed='';
+// الكلمتين مقبولين في اللغتين، عشان لوحة المفاتيح ما تقفلش على حد
+const confirmed=v=>['delete','حذف'].includes(String(v||'').trim().toLowerCase());
+
+function render(){
+  document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';
+  document.title=t('title')+' | '+t('app');
+  $('#title').textContent=t('title');$('#intro').textContent=t('intro');$('#lang').textContent=t('lang');
+  const e=err?`<p class="err" role="alert">${esc(t(err))}</p>`:'',d=busy?'disabled':'';
+  $('#box').innerHTML=state==='login'?`<h2>${t('signin')}</h2><form id="f_in">
+      <label for="em">${t('email')}</label><input id="em" type="email" dir="ltr" autocomplete="username" required value="${esc(email)}">
+      <label for="pw">${t('pass')}</label><input id="pw" type="password" dir="ltr" autocomplete="current-password" required>
+      ${e}<button class="btn" ${d}>${t('go')}</button></form>
+      <p class="mut"><a href="${esc(MADAR.SITE_URL)}#forgot">${t('forgot')}</a></p>`
+    :state==='confirm'?`<h2>${t('step2')}</h2><p>${t('as')} <bdi><b>${esc(email)}</b></bdi></p><p class="err">${t('warn')}</p><form id="f_del">
+      <label for="cf">${t('type')}</label><input id="cf" autocomplete="off" autocapitalize="off" value="${esc(typed)}">
+      ${e}<button class="btn bad" id="bt_del" ${busy||!confirmed(typed)?'disabled':''}>${t('del')}</button>
+      <button class="btn ghost" type="button" id="bt_cancel" ${d}>${t('cancel')}</button></form>`
+    :`<p class="ok" role="status">${t('done')}</p>`;
+  const li=a=>`<ul>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
+  $('#info').innerHTML=`<h2>${t('gone')}</h2>${li(t('goneL'))}<h2 style="margin-top:14px">${t('kept')}</h2>${li(t('keptL'))}
+    <p class="mut">${t('mail')} <a href="mailto:${esc(MAIL)}" dir="ltr">${esc(MAIL)}</a>.</p>`;
+}
+document.addEventListener('click',async e=>{
+  if(e.target.id==='lang'){e.preventDefault();lang=lang==='ar'?'en':'ar';try{localStorage.setItem('lang',lang)}catch(x){}render()}
+  if(e.target.id==='bt_cancel'){try{await sb.auth.signOut({scope:'local'})}catch(x){}state='login';err='';typed='';render()}
+});
+document.addEventListener('input',e=>{
+  if(e.target.id==='cf'){typed=e.target.value;$('#bt_del').disabled=busy||!confirmed(typed)}
+});
+document.addEventListener('submit',async e=>{
+  e.preventDefault();if(busy)return;
+  if(e.target.id==='f_in'){
+    email=$('#em').value.trim();const pw=$('#pw').value;err='';busy=true;render();
+    let cap;try{cap=await MadarCaptcha.token()}catch(x){busy=false;err='e_captcha';return render()}
+    let r;try{r=await sb.auth.signInWithPassword({email,password:pw,options:{captchaToken:cap}})}catch(x){r={error:x}}
+    busy=false;
+    if(r.error)err=/captcha/i.test(r.error.message||'')?'e_captcha':(r.error.status===400?'e_login':'e_generic');
+    else state='confirm';
+    return render();
+  }
+  if(e.target.id==='f_del'){
+    if(!confirmed(typed))return;
+    err='';busy=true;render();
+    let r;try{r=await sb.rpc('delete_my_account')}catch(x){r={error:x}}
+    busy=false;
+    if(r.error){err='e_generic';return render()}
+    try{await sb.auth.signOut({scope:'local'})}catch(x){}
+    state='done';email='';typed='';render();
+  }
+});
+render();
+</script>
+</body>
+</html>
