@@ -11,6 +11,7 @@ const CREDIT_AR = e => e.source === 'adjustment' ? 'تسوية' : e.entry_type =
 const bSigned = e => (e.entry_type === 'charge' ? 1 : -1) * Number(e.amount_qar);
 const num = n => Number(n).toLocaleString('en');
 const waTo = (phone, text) => `https://wa.me/${String(phone).replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
+const BTAG = { absent: ' (غياب محسوب)', video: ' (فيديو)' };
 const csvCell = v => { let s = String(v ?? ''); if (typeof v === 'string' && /^[=+\-@\t]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
 function saveCsv(name, rows) {
   const a = document.createElement('a');
@@ -70,7 +71,7 @@ async function bMonthLoad(on) {
 }
 function accMonth() {
   const m = S.bm; if (!m) return '<div class="card mut">جارٍ التحميل…</div>';
-  const p = m.period, closed = !!p.closed_at, sent = m.rows.filter(r => r.sent_at).length, noPhone = m.rows.filter(r => !r.phone).length;
+  const p = m.period, closed = !!p.closed_at, sent = m.rows.filter(r => r.sent_at).length, everSent = m.rows.some(r => r.first_sent_at || r.sent_at), noPhone = m.rows.filter(r => !r.phone).length;
   const rows = closed && S.bmTodo ? m.rows.filter(r => !r.sent_at) : m.rows, st = S.bStatus;
   const tabs = [...(S.bmClosed.some(x => x.starts_on === st.next_starts_on) ? [] : [{ starts_on: st.next_starts_on, label: 'الشهر الحالي' }]), ...S.bmClosed];
   return `${bNotice()}<h3>قفل الشهر</h3>
@@ -81,10 +82,10 @@ function accMonth() {
      ${closed ? `<div class="mut">أُرسل ${sent} من ${m.rows.length}</div>` : m.can_close ? '' : `<div class="mut">يمكن القفل يوم ${dayOf(p.ends_on)}.</div>`}
      ${noPhone ? `<div class="pending mut">${studAr(noPhone)} بلا رقم هاتف.</div>` : ''}
      <div class="acts">${m.can_close ? '<button class="btn" data-a="bclose">قفل الشهر</button>' : ''}${m.rows.length ? '<button class="btn ghost" data-a="bmcsv">تصدير إلى Excel</button>' : ''}
-     ${closed && !sent && S.bmClosed[0]?.id === p.id ? '<button class="btn ghost" data-a="breopen">إعادة فتح</button>' : ''}</div></div>
+     ${closed && !everSent && S.bmClosed[0]?.id === p.id ? '<button class="btn ghost" data-a="breopen">إعادة فتح</button>' : ''}</div></div>
    ${closed ? `<div class="chips"><button class="${S.bmTodo ? 'on' : ''}" data-a="bmtodo">لم تُرسل (${m.rows.length - sent})</button></div>` : '<div class="mut">راجع الكشوف أولًا. تظهر أزرار الإرسال بعد القفل.</div>'}
    ${rows.map(r => `<div class="card"><div class="row"><div><b>${esc(r.name)}</b>${r.sent_at ? ' <span class="pill approved">أُرسل</span>' : ''}</div><b class="${Number(r.closing) > 0 ? '' : 'approved'}">${Number(r.closing) < 0 ? 'له ' : ''}${money(Math.abs(r.closing))}</b></div>
-     <div class="mut">${r.lines.map(l => `<div><bdi>${esc(l.group)}</bdi>: ${num(l.hours)} × ${num(l.rate)}${l.discount ? ` (خصم ${l.discount}%)` : ''} = ${num(l.amount)}</div>`).join('')}
+     <div class="mut">${r.lines.map(l => `<div><bdi>${esc(l.group)}</bdi>${BTAG[l.tag] || ''}: ${num(l.hours)} × ${num(l.rate)}${l.discount ? ` (خصم ${l.discount}%)` : ''} = ${num(l.amount)}</div>`).join('')}
       ${r.adjustment_lines.map(l => `<div>${esc(l.note || 'تسوية')}: <bdi dir="ltr">${num(l.amount)}</bdi></div>`).join('')}
       <div>من قبل <bdi dir="ltr">${num(r.opening)}</bdi> · المدفوع ${num(r.payments)}</div></div>
      <div class="acts">${closed ? `${r.phone ? `<a class="btn sm ok" target="_blank" rel="noopener" style="text-decoration:none" href="${esc(waTo(r.phone, r.message))}">واتساب</a>` : '<span class="pending mut">بلا هاتف</span>'}
@@ -165,12 +166,16 @@ Object.assign(A, {
     return bTry(async () => { await ok(sb.rpc('billing_close_period', { p_period: m.period.id })); S.bmTodo = false; await bAfter(); window.scrollTo(0, 0); toast('قُفل الشهر. يمكن إرسال الكشوف الآن.'); }).finally(() => { S.bmBusy = false; });
   },
   breopen() {
-    if (!confirm('إعادة فتح الشهر؟ تُحذف الكشوف الحالية وتُنشأ من جديد عند القفل.')) return;
-    return bTry(async () => { await ok(sb.rpc('billing_reopen_period', { p_period: S.bm.period.id })); await bAfter(); toast('أُعيد فتح الشهر'); });
+    const id = S.bm.period.id;
+    formModal('إعادة فتح الشهر', [{ k: 'reason', l: 'السبب (تُحذف الكشوف الحالية وتُنشأ من جديد عند القفل)', r: 1 }], 'إعادة فتح', async v => {
+      const r = await sb.rpc('billing_reopen_period', { p_period: id, p_reason: v.reason }); if (r.error) throw new Error(lerr(r.error.message));
+      await bAfter(); toast('أُعيد فتح الشهر');
+    });
   },
   bsent(id) {
     const r = S.bm.rows.find(x => x.student_id === id), on = !r.sent_at;
-    return bTry(async () => { await ok(sb.rpc('billing_mark_sent', { p_period: S.bm.period.id, p_student: id, p_sent: on })); r.sent_at = on ? new Date().toISOString() : null; render(); });
+    if (on && !S.bm.rows.some(x => x.first_sent_at || x.sent_at) && !confirm('بعد تعليم أول كشف بأنه أُرسل، لا يمكن إعادة فتح الشهر، حتى بعد إلغاء العلامة. هل تريد المتابعة؟')) return;
+    return bTry(async () => { await ok(sb.rpc('billing_mark_sent', { p_period: S.bm.period.id, p_student: id, p_sent: on })); r.sent_at = on ? new Date().toISOString() : null; if (on) r.first_sent_at ||= r.sent_at; render(); });
   },
   async bcopy(id) { const r = S.bm.rows.find(x => x.student_id === id); try { await navigator.clipboard.writeText(r.message); toast('نُسخت الرسالة'); } catch (e) { A.bpreview(id); } },
   bpreview(id) {
