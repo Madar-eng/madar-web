@@ -26,8 +26,10 @@ async function loadLedger() {
     sb.rpc('admin_balances'), sb.rpc('admin_pending_activation'),
     sb.from('class_sessions').select('*').order('starts_at', { ascending: false }).limit(200)]);
   S.rev = rv.data || {}; S.balances = b.data || []; S.pendingAct = pa.data || { students: [], payment_requests: [] };
-  S.sessions = cs.data || [];
-  S.accTab = S.accTab || 'pending';
+  S.sessions = (cs.data || []).filter(x => !x.group_id);   // حصص المجموعات (014) في «تسجيل حصة»
+  await loadBilling();
+  if (!S.accTab && S.billingOn && location.hash === '#session') S.tab = 'acc';   // admin#session: اختصار على شاشة الموبايل
+  S.accTab = S.accTab || (S.billingOn ? 'log' : 'pending');
 }
 
 // رفع إيصال (اختياري) لـ bucket receipts الخاص
@@ -43,8 +45,10 @@ async function uploadReceipt(file, uid) {
 
 function accView() {
   if (!S.ledgerOn) return '<h2>الحسابات</h2><div class="card mut">يتطلب هذا القسم تطبيق Migration 009.</div>';
-  const T = [['pending', 'بانتظار التفعيل'], ['sessions', 'الحصص'], ['balances', 'المستحقات'], ['revenue', 'الإيراد']];
-  const body = { pending: accPending, sessions: accSessions, balances: accBalances, revenue: accRevenue }[S.accTab] || accPending;
+  const T = [...(S.billingOn ? [['log', 'تسجيل حصة'], ['groups', 'المجموعات'], ['bstudents', 'سجل الطلاب']] : []), ['pending', 'بانتظار التفعيل'],
+    ...(!S.billingOn || S.sessions.length ? [['sessions', S.billingOn ? 'حصص سابقة' : 'الحصص']] : []), ['balances', 'المستحقات'], ['revenue', 'الإيراد']];
+  const body = { log: accLog, groups: accGroups, bstudents: accStudents, pending: accPending, sessions: accSessions, balances: accBalances, revenue: accRevenue }[S.accTab] || accPending;
+  if (S.bs && S.accTab === 'log') return body();   // أثناء تسجيل حصة: الشاشة كلها للحصة
   return `<h2>الحسابات</h2><div class="acts" style="margin:0 0 12px">${T.map(([k, t]) =>
     `<button class="btn ${S.accTab === k ? '' : 'ghost'} sm" data-a="acctab" data-v="${k}">${t}</button>`).join('')}</div>${body()}`;
 }
@@ -61,7 +65,7 @@ function accPending() {
 }
 
 function accSessions() {
-  return `<div class="row"><h3 style="margin:0">الحصص</h3><button class="btn sm" data-a="addsession">حصة جديدة</button></div>
+  return `<div class="row"><h3 style="margin:0">الحصص</h3>${S.billingOn ? '' : '<button class="btn sm" data-a="addsession">حصة جديدة</button>'}</div>
   ${S.sessions.map(x => `<div class="card row"><div><b>${esc(x.title)}</b><div class="mut">${esc(crs(x.course_id))} · ${dt(x.starts_at)} · ${MODE_AR[x.mode] || ''} · ${money(x.default_price_qar)}</div></div>
     <button class="btn ghost sm" data-a="attendance" data-v="${x.id}">الحضور</button></div>`).join('') || '<div class="card mut">لا توجد حصص بعد.</div>'}`;
 }
