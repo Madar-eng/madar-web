@@ -49,6 +49,7 @@ select{padding:8px;border:1px solid var(--line);border-radius:10px;background:va
 .ytsh span{font-size:3rem;color:#fff;display:none}.ytsh.off{background:#000}.ytsh.pz{background:rgba(0,0,0,.25)}.ytsh.off span,.ytsh.pz span{display:block}
 #ytplayer.full{position:fixed;inset:0;z-index:60;background:#000;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 #ytplayer.full .vid{flex:1;padding-top:0;border-radius:0;min-height:0}#ytplayer.full .ctl{margin:0;padding:8px;background:#000}#ytplayer.full .ctl .mut{color:#ddd}.ctl .btn{padding:6px 10px}.ytwm{z-index:4;position:absolute;pointer-events:none;font-weight:700;font-size:15px;direction:ltr;transition:top 1.2s,left 1.2s;text-shadow:0 0 2px rgba(0,0,0,.35)}
+.tabs{overflow-x:auto;scrollbar-width:none}.tabs button{flex:1 0 auto}
 </style>
 </head>
 <body>
@@ -68,7 +69,8 @@ ar:{app:'مدار',tag:'دورات هندسية',signin:'تسجيل الدخول
  monthly:'اشتراك شهري',course:'مادة كاملة',lesson:'موضوع واحد',term:'ترم كامل',chapter:'فصل واحد',pay:'طلب اشتراك',wa:'واتساب',wa_msg:'السلام عليكم، أرغب في الاشتراك في: {c} — {o}. كود الطالب: {k}',from:'من',all_c:'كل المواد',other_c:'عروض عامة',alias:'التحويل عبر فوري إلى الاسم:',copy:'نسخ',copied:'تم النسخ',
  amount:'المبلغ',sender:'الاسم المستخدم في التحويل',receipt:'صورة إيصال التحويل',send:'إرسال الإيصال',sent:'تم إرسال طلبك. سيتم التفعيل بعد مراجعة الإيصال.',
  pending:'قيد المراجعة',approved:'تم التفعيل',rejected:'مرفوض',noreq:'لا توجد طلبات.',reason:'السبب',
- del:'حذف الحساب',delq:'سيُحذف حسابك وبياناتك الشخصية. تبقى سجلات الدفع لأغراض المحاسبة. لا يمكن التراجع عن ذلك.',
+ ac:'حسابي',ac_due:'المطلوب',ac_credit:'الرصيد لصالحك',ac_prev:'الباقي من قبل',ac_paid:'المدفوع',ac_tot:'المطلوب',ac_hist:'الكشوف الشهرية',ac_pays:'الدفعات',ac_none:'لا توجد كشوف بعد. يظهر الكشف هنا بعد قفل الشهر.',ac_note:'يتضمن المطلوب آخر كشف مقفل والدفعات المسجّلة بعده. للاستفسار، يُرجى التواصل مع المدرّس.',ac_adj:'تسوية',ac_cash:'نقدًا',ac_transfer:'تحويل بنكي',ac_fawran:'فورًا',ac_other:'أخرى',ac_disc:'خصم',
+ del:'حذف الحساب',delq:'سيُحذف حسابك وبياناتك الشخصية. تبقى سجلات الدفع وحسابات المجموعات لأغراض المحاسبة. لا يمكن التراجع عن ذلك.',
  e_generic:'حدث خطأ، يُرجى المحاولة مرة أخرى.',e_captcha:'تعذّر التحقق، يُرجى المحاولة مرة أخرى.',q_empty:'لا توجد أسئلة في هذا الاختبار بعد.',e_file:'يُرجى اختيار صورة (JPG أو PNG) أو ملف PDF بحجم أقل من 5 ميغابايت.',e_need:'يُرجى إكمال البيانات المطلوبة.',
  device_limit:'تم الوصول إلى الحد الأقصى من الأجهزة لحسابك. يُرجى التواصل مع المدرّس لفك الربط.',disabled:'حسابك موقوف. يُرجى التواصل مع المدرّس.',
  no_access:'هذا الموضوع غير مفعّل لحسابك.',device_not_allowed:'هذا الجهاز غير مسجّل لحسابك. يُرجى إعادة تحميل الصفحة.',loading:'جارٍ التحميل…',
@@ -79,7 +81,8 @@ en:{app:'Madar Eng',tag:'Engineering Courses',signin:'Sign in',signup:'Create ac
  monthly:'Monthly access',course:'Full course',lesson:'Single topic',term:'Full term',chapter:'Single chapter',pay:'Request subscription',wa:'WhatsApp',wa_msg:'Hello, I would like to subscribe to: {c} — {o}. Student code: {k}',from:'from',all_c:'All courses',other_c:'General offers',alias:'Transfer via Fawran to the name:',copy:'Copy',copied:'Copied',
  amount:'Amount',sender:'Name you transferred from',receipt:'Transfer receipt image',send:'Send receipt',sent:'Your request was sent. Access is enabled after the receipt is reviewed.',
  pending:'Pending review',approved:'Activated',rejected:'Rejected',noreq:'No requests.',reason:'Reason',
- del:'Delete account',delq:'Your account and personal data will be deleted. Payment records are kept for accounting. This cannot be undone.',
+ ac:'My account',ac_due:'Amount due',ac_credit:'Credit balance',ac_prev:'Previous balance',ac_paid:'Paid',ac_tot:'Amount due',ac_hist:'Monthly statements',ac_pays:'Payments',ac_none:'No statements yet. Your statement appears here after the month is closed.',ac_note:'The amount due covers your last closed statement and payments recorded since then. For questions, contact your tutor.',ac_adj:'Adjustment',ac_cash:'Cash',ac_transfer:'Bank transfer',ac_fawran:'Fawran',ac_other:'Other',ac_disc:'discount',
+ del:'Delete account',delq:'Your account and personal data will be deleted. Payment and group billing records are kept for accounting. This cannot be undone.',
  e_generic:'Something went wrong. Try again.',e_captcha:'Verification failed. Please try again.',q_empty:'This quiz has no questions yet.',e_file:'Choose an image (JPG or PNG) or a PDF under 5 MB.',e_need:'Please fill in the required fields.',
  device_limit:'Your account reached its device limit. Contact your tutor to reset.',disabled:'Your account is disabled. Contact your tutor.',
  no_access:'This topic is not enabled for your account.',device_not_allowed:'This device is not registered for your account. Reload the page.',loading:'Loading…',
@@ -162,6 +165,8 @@ async function loadAll(){
     sb.from('meetings').select('*,course:courses(title_ar,title_en)').eq('is_published',true).order('starts_at'),
     sb.from('quizzes').select('*,course:courses(title_ar,title_en),lesson:lessons(title_ar,title_en)').eq('status','published').order('created_at',{ascending:false}),
     sb.from('support_tickets').select(TK_COLS).order('updated_at',{ascending:false})]);
+  // 014: كشوف المجموعات. null = مش مربوط بسجل طالب أو show_balance مقفول أو الباك إند من غير 014 = التبويب مش بيظهر
+  const ms=await sb.rpc('my_statements');S.acct=ms.error?null:ms.data||null;if(!S.acct&&S.tab==='account')S.tab='lessons';
   S.courses=c.data||[];S.lessons=l.data||[];S.offers=o.data||[];S.reqs=q.data||[];S.files=fl.data||[];S.announcements=an.data||[];S.meetings=mt.data||[];S.quizzes=qz.data||[];S.tickets=tk.data||[];
   S.cfg={};(s.data||[]).forEach(x=>S.cfg[x.key]=x.value);
   // phase1: مادة ← فصل ← موضوع (get_course_outline من 008). الإنتاج من غير 008 = PGRST202 = العرض القديم.
@@ -452,6 +457,20 @@ function supportView(){
   <h2>${t('sp_faq')}</h2>${faq?`<input id="faq_q" type="search" placeholder="${esc(t('sp_search'))}"><div id="faq_none" class="card mut" hidden>${t('sp_nores')}</div>${faq}`:`<div class="card mut">${t('none')}</div>`}`;
 }
 
+// «حسابي»: كشوف الطالب نفسه بس (my_statements بتاخد الهوية من الجلسة). عرض بس، من غير أي زرار دفع.
+const acDay=d=>new Date(d+'T12:00:00Z').toLocaleDateString(lang==='ar'?'ar-QA-u-nu-latn':'en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+const acMonth=x=>lang==='ar'?x.label:new Date(x.ends_on+'T12:00:00Z').toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
+const acBal=n=>Number(n)<0?`${t('ac_credit')}: ${money(-n)}`:`${t('ac_tot')}: ${money(n)}`;
+function accountView(){
+  const a=S.acct,n=x=>`<bdi dir="ltr">${Number(x).toLocaleString('en')}</bdi>`,line=(l,v)=>`<div class="row"><span>${l}</span><span>${v}</span></div>`;
+  return `<div class="card"><div class="mut">${Number(a.due)<0?t('ac_credit'):t('ac_due')}</div><div style="font-size:1.8rem;font-weight:700">${money(Math.abs(a.due))}</div><div class="mut">${t('ac_note')}</div></div>
+  <h2>${t('ac_hist')}</h2>
+  ${a.statements.map((s,i)=>`<details class="card" ${i?'':'open'}><summary><b>${esc(acMonth(s))}</b> <span class="mut">${acBal(s.closing)}</span></summary><div class="mut" style="margin:6px 0">${acDay(s.starts_on)} – ${acDay(s.ends_on)}</div>
+   ${s.lines.map(l=>line(`<bdi>${esc(l.group)}</bdi> <span class="mut">${n(l.hours)} × ${n(l.rate)}${l.discount?` (${t('ac_disc')} ${l.discount}%)`:''}</span>`,n(l.amount))).join('')}
+   ${s.adjustment_lines.map(l=>line(esc(l.note||t('ac_adj')),n(l.amount))).join('')}
+   ${line(t('ac_prev'),n(s.opening))}${line(t('ac_paid'),n(s.payments))}<div class="row"><b>${acBal(s.closing)}</b></div></details>`).join('')||`<div class="card mut">${t('ac_none')}</div>`}
+  ${a.payments.length?`<h2>${t('ac_pays')}</h2>${a.payments.map(p=>`<div class="card row"><span>${acDay(p.date)} <span class="mut">${t(['cash','transfer','fawran'].includes(p.method)?'ac_'+p.method:'ac_other')}</span></span><b>${money(p.amount)}</b></div>`).join('')}`:''}`;
+}
 function render(){
   document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';
   const head=`<header><h1>${t('app')}</h1><div><button class="btn ghost sm" data-act="lang">${t('lang')}</button>
@@ -461,8 +480,8 @@ function render(){
   else if(S.bind!=='ok')body=`<div class="card err">${esc(t(S.bind)===S.bind?t('e_generic'):t(S.bind))}</div>`;
   else if(S.view)body=playerView();
   else{
-    const tabs=[['lessons','lessons'],['learning','learning'],['buy','buy'],['reqs','reqs'],['support','support']].map(([k,l])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-v="${k}">${t(l)}${k==='support'&&(S.tickets||[]).some(tkNew)?'<span class="badge"></span>':''}</button>`).join('');
-    body=`<div class="tabs">${tabs}</div>`+(S.tab==='lessons'?lessonsView():S.tab==='learning'?learningView():S.tab==='buy'?buyView():S.tab==='support'?supportView():reqsView())
+    const tabs=[['lessons','lessons'],['learning','learning'],['buy','buy'],['reqs','reqs'],...(S.acct?[['account','ac']]:[]),['support','support']].map(([k,l])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-v="${k}">${t(l)}${k==='support'&&(S.tickets||[]).some(tkNew)?'<span class="badge"></span>':''}</button>`).join('');
+    body=`<div class="tabs">${tabs}</div>`+(S.tab==='lessons'?lessonsView():S.tab==='learning'?learningView():S.tab==='buy'?buyView():S.tab==='support'?supportView():S.tab==='account'?accountView():reqsView())
      +`<footer><button class="btn danger sm" data-act="delete">${t('del')}</button>${links()}</footer>`;
   }
   $('#app').innerHTML=head+body;

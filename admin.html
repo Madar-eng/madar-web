@@ -344,11 +344,11 @@ function render(){
   if(!S.admin){app.innerHTML=`<div class="login"><p class="err">هذا الحساب ليس حساب مسؤول.</p><button class="btn" data-a="logout">خروج</button></div>`;return}
   const pend=S.reqs.filter(r=>r.status==='pending').length;
   const T=[['home','الرئيسية'],...(S.billingOn?[['acc','الحسابات']]:[]),['pay','الدفع'],['students','الطلاب'],['reopen','إعادة الفتح'],['risk','المخاطر'],...(S.ledgerOn&&!S.billingOn?[['acc','الحسابات']]:[]),['support','الدعم'],['content','المحتوى'],['learning','التعلّم'],['codes','الأكواد']];
-  const cnt={acc:S.ledgerOn?(S.pendingAct.students||[]).length:0,pay:pend,support:(S.tickets||[]).filter(x=>x.status==='open').length,reopen:S.reopens.length,risk:S.risks.filter(r=>r.level==='high'||r.level==='critical').length};
+  const cnt={acc:S.billingOn&&S.bStatus.due?'!':S.ledgerOn?(S.pendingAct.students||[]).length:0,pay:pend,support:(S.tickets||[]).filter(x=>x.status==='open').length,reopen:S.reopens.length,risk:S.risks.filter(r=>r.level==='high'||r.level==='critical').length};
   app.innerHTML=`<div class="shell"><nav><div class="brand"><div class="logo"></div><div><b>مدار</b><span>لوحة التحكم</span></div></div>
    ${T.map(([k,t])=>`<button class="t ${S.tab===k?'on':''}" data-a="tab" data-v="${k}">${t}${cnt[k]?`<span class="cnt">${cnt[k]}</span>`:''}</button>`).join('')}
    <div class="sp"></div><button class="t" data-a="logout">خروج</button></nav>
-   <main>${({home:homeView,pay:payView,students:studentsView,content:contentView,learning:learningView,codes:codesView,reopen:reopenView,risk:riskView,acc:accView,support:supportView}[S.tab]||homeView)()}</main></div>`;
+   <main>${S.tab==='home'&&S.billingOn&&S.bStatus.due?bNotice():''}${({home:homeView,pay:payView,students:studentsView,content:contentView,learning:learningView,codes:codesView,reopen:reopenView,risk:riskView,acc:accView,support:supportView}[S.tab]||homeView)()}</main></div>`;
 }
 
 const A={
@@ -649,6 +649,7 @@ document.addEventListener('submit',async e=>{
 <script src="admin-ledger.js"></script>
 <!-- phase1/billing: حسابات المجموعات (014) -->
 <script src="admin-billing.js"></script>
+<script src="admin-month.js"></script>
 <!-- phase1/import: استيراد مادة (008). المكتبات من نفس الموقع (Ajv 8.17.1 + JSZip 3.10.1) -->
 <script src="vendor/import-libs.js"></script>
 <script src="admin-import.js"></script>

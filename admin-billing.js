@@ -25,14 +25,17 @@ async function loadBilling() {
   const g = await sb.rpc('billing_groups');
   S.billingOn = !g.error;
   if (!S.billingOn) return;
-  const [st, ss, bs] = await Promise.all([
+  const [st, ss, bs, bb] = await Promise.all([
     sb.from('students').select('*').order('full_name').limit(2000),
     sb.from('class_sessions').select('id,title,group_id,starts_at,duration_hours,recorded_only,attendance:session_attendance(mode,price_qar,discount_percent)')
       .not('group_id', 'is', null).is('cancelled_at', null).order('starts_at', { ascending: false }).limit(40),
-    sb.rpc('billing_status')]);
-  S.bGroups = g.data || []; S.bStudents = st.data || []; S.bSessions = ss.data || []; S.bStatus = bs.data || {};
-  S.bErr = st.error || ss.error || bs.error ? 'تعذّر تحميل جزء من الحسابات. يُرجى تحديث الصفحة.' : '';
+    sb.rpc('billing_status'), sb.rpc('billing_balances')]);
+  S.bGroups = g.data || []; S.bStudents = st.data || []; S.bSessions = ss.data || []; S.bStatus = bs.data || {}; S.bBal = bb.data || [];
+  S.bDay = S.bStatus.today ? Math.round((Date.parse(S.bStatus.today) - Date.parse(qToday())) / 864e5) : 0;
+  S.bErr = st.error || ss.error || bs.error || bb.error ? 'تعذّر تحميل جزء من الحسابات. يُرجى تحديث الصفحة.' : '';
 }
+// «النهارده» بتاع الباك إند (بروفة القفل على staging بتقدّمه)؛ الفرق بس اللي بيتحفظ، عشان الصفحة المفتوحة من امبارح
+const bToday = () => ymdAdd(qToday(), S.bDay || 0);
 async function billingRefresh() { await loadBilling(); render(); }
 
 // ---------------------------------------------------------------- تسجيل حصة
@@ -44,7 +47,7 @@ const bRowNet = (r, h) => {
 const bRateFor = (r, mode) => mode === 'live' ? r.live_rate : mode === 'video' ? r.video_rate : r.absent_rate;
 
 function bSuggested() {
-  const d = dowOf(qToday());
+  const d = dowOf(bToday());
   return S.bGroups.filter(g => g.is_active).flatMap(g => (g.weekly_slots || []).filter(s => s.day === d).map(s => ({ g, time: s.time || '' })))
     .sort((a, b) => a.time.localeCompare(b.time));
 }
@@ -52,13 +55,13 @@ function bSuggested() {
 function accLog() {
   if (S.bs) return bSessionForm();
   const act = S.bGroups.filter(g => g.is_active), sug = bSuggested(), ids = new Set(sug.map(x => x.g.id));
-  const done = new Set(S.bSessions.filter(x => ymdQ(x.starts_at) === qToday()).map(x => x.group_id));
+  const done = new Set(S.bSessions.filter(x => ymdQ(x.starts_at) === bToday()).map(x => x.group_id));
   const btn = (g, sub) => `<button class="btn ghost bgrp" data-a="bsnew" data-v="${g.id}"><b><bdi>${esc(g.title)}</bdi></b>
     <span class="mut">${sub}${done.has(g.id) ? ' · <span class="approved">سُجّلت اليوم ✓</span>' : ''}</span></button>`;
   const n = g => studAr(g.members.filter(m => !m.left_on).length);
   return `${bNotice()}<h3>تسجيل حصة</h3>
    ${!act.length ? '<div class="card mut">لا توجد مجموعات بعد. أضف مجموعة من قسم «المجموعات».</div>' : ''}
-   ${sug.length ? `<div class="mut">حصص اليوم (${DAY_AR[dowOf(qToday())]})</div><div class="bgrid">${sug.map(x => btn(x.g, `<bdi>${esc(x.time)}</bdi> · ${n(x.g)}`)).join('')}</div>` : ''}
+   ${sug.length ? `<div class="mut">حصص اليوم (${DAY_AR[dowOf(bToday())]})</div><div class="bgrid">${sug.map(x => btn(x.g, `<bdi>${esc(x.time)}</bdi> · ${n(x.g)}`)).join('')}</div>` : ''}
    ${act.length > ids.size ? `<div class="mut" style="margin-top:12px">${sug.length ? 'المجموعات الأخرى' : 'اختر المجموعة'}</div><div class="bgrid">${act.filter(g => !ids.has(g.id)).map(g => btn(g, n(g))).join('')}</div>` : ''}
    <h3>آخر الحصص</h3>
    ${S.bSessions.slice(0, 20).map(x => { const net = (x.attendance || []).reduce((a, r) => a + Number(r.price_qar) * (100 - r.discount_percent) / 100, 0);
@@ -68,7 +71,8 @@ function accLog() {
 
 function bNotice() {
   const s = S.bStatus || {};
-  return (S.bErr ? `<div class="card err">${esc(S.bErr)}</div>` : '')
+  const due = s.due ? `<div class="card row" style="border-color:var(--amber);align-items:center"><b>حان وقت قفل حساب الشهر.</b>${S.accTab === 'month' && S.tab === 'acc' ? '' : '<button class="btn sm" data-a="gomonth">قفل الشهر</button>'}</div>` : '';
+  return due + (S.bErr ? `<div class="card err">${esc(S.bErr)}</div>` : '')
     + (s.start_on > s.today ? `<div class="card mut">تبدأ الحسابات يوم ${dayOf(s.start_on)} <bdi>${s.start_on.slice(0, 4)}</bdi>. يمكن تجهيز المجموعات والطلاب من الآن.</div>` : '');
 }
 
@@ -78,7 +82,7 @@ function bSessionForm() {
   const hrs = B_HOURS.includes(b.hours) ? B_HOURS : [...B_HOURS, b.hours].sort((x, y) => x - y);
   return `<div class="row" style="align-items:center"><h3 style="margin:6px 0"><bdi>${esc(b.title)}</bdi></h3><button class="btn ghost sm" data-a="bsback">رجوع</button></div>
    <div class="card">
-    <label for="bs_date">التاريخ</label><input id="bs_date" type="date" value="${b.date}" min="${esc(S.bStatus.start_on || '')}" max="${qToday()}" ${b.busy ? 'disabled' : ''}>
+    <label for="bs_date">التاريخ</label><input id="bs_date" type="date" value="${b.date}" min="${esc(S.bStatus.start_on || '')}" max="${bToday()}" ${b.busy ? 'disabled' : ''}>
     <label>المدة (بالساعات)</label><div class="chips" style="margin:4px 0 8px">${hrs.map(h => `<button class="${b.hours === h ? 'on' : ''}" data-a="bshours" data-v="${h}" aria-label="${hoursAr(h)}" style="min-width:56px">${h}</button>`).join('')}</div>
     <div class="chips" style="margin:0">${b.last && !b.edit ? '<button data-a="bslast">مثل آخر حصة</button>' : ''}
      ${b.delivery !== 'video_only' ? `<button class="${b.recorded ? 'on' : ''}" data-a="bsrec" aria-pressed="${!!b.recorded}">تسجيل فيديو فقط (بلا حضور)</button>` : ''}</div></div>
@@ -183,7 +187,7 @@ function accStudents() {
    ${list.map(s => `<div class="card row" ${s.is_active ? '' : 'style="opacity:.6"'}><div><b>${esc(s.full_name)}</b>
      <div class="mut">${s.phone ? `<bdi dir="ltr">${esc(s.phone)}</bdi>` : '<span class="pending">بلا هاتف</span>'} · ${s.university ? `<bdi>${esc(s.university)}</bdi>` : '<span class="pending">بلا جامعة</span>'}</div>
      <div class="mut">${gs(s.id).map(x => `<bdi>${esc(x)}</bdi>`).join('، ') || 'ليس في أي مجموعة'}</div></div>
-     <button class="btn ghost sm" data-a="bsted" data-v="${s.id}">تعديل</button></div>`).join('') || '<div class="card mut">لا يوجد طلاب.</div>'}`;
+     <button class="btn ghost sm" data-a="bstu" data-v="${s.id}">فتح</button></div>`).join('') || '<div class="card mut">لا يوجد طلاب.</div>'}`;
 }
 const bStudFields = s => [{ k: 'name', l: 'الاسم', r: 1, d: s.full_name || '' }, { k: 'phone', l: 'الهاتف (واتساب)', t: 'tel', d: s.phone || '' },
   { k: 'uni', l: 'الجامعة', o: bUniOpts(s.university), d: s.university || '' }, { k: 'notes', l: 'ملاحظات (اختيارية)', d: s.notes || '' },
@@ -199,7 +203,7 @@ async function bAddStudent(row) {
 }
 
 Object.assign(A, {
-  async bsnew(gid) { try { S.bs = await bOpen(gid, qToday()); render(); window.scrollTo(0, 0); } catch (e) { toast(lerr(e.message)); } },
+  async bsnew(gid) { try { S.bs = await bOpen(gid, bToday()); render(); window.scrollTo(0, 0); } catch (e) { toast(lerr(e.message)); } },
   async bsedit(id) {
     const x = S.bSessions.find(s => s.id === id); if (!x) return;
     try { S.bs = await bOpen(x.group_id, ymdQ(x.starts_at), x); render(); window.scrollTo(0, 0); } catch (e) { toast(lerr(e.message)); }
@@ -268,14 +272,15 @@ Object.assign(A, {
     if (!confirm(`إخراج ${m.name} من المجموعة؟ تبقى حصصه السابقة وحسابه كما هي.`)) return;
     const at = await sb.from('session_attendance').select('id,s:class_sessions!inner(group_id)').eq('student_id', sid).eq('s.group_id', S.bgm).limit(1);
     if (at.error) return toast(emsg(at.error.message));
-    const w = sb.from('group_members'), yest = ymdAdd(qToday(), -1);
+    const w = sb.from('group_members'), yest = ymdAdd(bToday(), -1);
     // له حصص = يفضل مسجّل بتاريخ خروج (عشان حصصه القديمة تتعدّل)، من غير حصص = يتشال خالص
     return bMemberDo((at.data.length ? w.update({ left_on: yest, joined_on: m.joined_on && m.joined_on > yest ? yest : m.joined_on }) : w.delete()).eq('group_id', S.bgm).eq('student_id', sid), 'تم إخراج العضو');
   },
   bmiss() { S.bMiss = !S.bMiss; render(); },
   bsadd() { formModal('طالب جديد', bStudFields({}), 'إضافة', async v => { if (!bDupOk(v.name)) throw new Error('لم تتم الإضافة.'); await bAddStudent(bStudRow(v)); await billingRefresh(); toast('تمت الإضافة'); }); },
   bsted(id) { const s = S.bStudents.find(x => x.id === id); formModal('تعديل الطالب', bStudFields(s), 'حفظ', async v => {
-    const r = await sb.from('students').update(bStudRow(v)).eq('id', id); if (r.error) throw new Error(lerr(r.error.message)); await billingRefresh(); toast('تم الحفظ'); }); },
+    const r = await sb.from('students').update(bStudRow(v)).eq('id', id); if (r.error) throw new Error(lerr(r.error.message)); await bAfter(); toast('تم الحفظ'); }); },
+  gomonth() { S.tab = 'acc'; return A.acctab('month'); },
 });
 
 document.addEventListener('change', async e => {

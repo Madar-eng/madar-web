@@ -45,9 +45,10 @@ async function uploadReceipt(file, uid) {
 
 function accView() {
   if (!S.ledgerOn) return '<h2>الحسابات</h2><div class="card mut">يتطلب هذا القسم تطبيق Migration 009.</div>';
-  const T = [...(S.billingOn ? [['log', 'تسجيل حصة'], ['groups', 'المجموعات'], ['bstudents', 'سجل الطلاب']] : []), ['pending', 'بانتظار التفعيل'],
-    ...(!S.billingOn || S.sessions.length ? [['sessions', S.billingOn ? 'حصص سابقة' : 'الحصص']] : []), ['balances', 'المستحقات'], ['revenue', 'الإيراد']];
-  const body = { log: accLog, groups: accGroups, bstudents: accStudents, pending: accPending, sessions: accSessions, balances: accBalances, revenue: accRevenue }[S.accTab] || accPending;
+  const T = [...(S.billingOn ? [['log', 'تسجيل حصة'], ['balances', 'المستحقات'], ['month', 'قفل الشهر'], ['groups', 'المجموعات'], ['bstudents', 'سجل الطلاب']] : []), ['pending', 'بانتظار التفعيل'],
+    ...(!S.billingOn || S.sessions.length ? [['sessions', S.billingOn ? 'حصص سابقة' : 'الحصص']] : []), ...(S.billingOn ? [] : [['balances', 'المستحقات']]), ['revenue', 'الإيراد']];
+  const body = { log: accLog, groups: accGroups, bstudents: accStudents, month: accMonth, pending: accPending, sessions: accSessions, balances: S.billingOn ? accGroupBalances : accBalances, revenue: accRevenue }[S.accTab] || accPending;
+  if (S.bstu) return accStudentPage();
   if (S.bs && S.accTab === 'log') return body();   // أثناء تسجيل حصة: الشاشة كلها للحصة
   return `<h2>الحسابات</h2><div class="acts" style="margin:0 0 12px">${T.map(([k, t]) =>
     `<button class="btn ${S.accTab === k ? '' : 'ghost'} sm" data-a="acctab" data-v="${k}">${t}</button>`).join('')}</div>${body()}`;
@@ -183,8 +184,8 @@ function keepAtt() {
 }
 
 Object.assign(A, {
-  acctab(v) { S.accTab = v; render() },
-  goacc() { S.tab = 'acc'; S.accTab = 'balances'; render() },
+  async acctab(v) { S.accTab = v; S.bstu = null; if (v === 'month') S.bm = null; render(); if (v === 'month') await A.bmonth(null) },
+  goacc() { S.tab = 'acc'; S.bstu = null; S.accTab = 'balances'; render() },
   grant(uid) {
     const offers = S.offers.filter(o => o.is_active !== false);
     if (!offers.length) return toast('لا توجد عروض فعّالة.');
