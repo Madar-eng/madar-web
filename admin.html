@@ -244,7 +244,7 @@ function contentView(){
   ${'whatsapp_number' in S.cfg?`<div class="card row" style="align-items:center"><div><b>رقم واتساب الاشتراك</b><div class="mut">يظهر زر «واتساب» بجانب كل عرض في الموقع، ولا يظهر في التطبيق. إذا كان فارغًا لا يظهر الزر.</div></div>
    <div class="acts" style="margin:0;align-items:center"><bdi dir="ltr">${esc(S.cfg.whatsapp_number||'—')}</bdi><button class="btn ghost sm" data-a="waset">تعديل</button></div></div>`:''}
   ${S.courses.map(c=>{
-    const ls=S.lessons.filter(l=>l.course_id===c.id),os=S.offers.filter(o=>o.course_id===c.id&&o.kind!=='lesson');
+    const ls=S.lessons.filter(l=>l.course_id===c.id&&!isGroupVideo(l.id)),os=S.offers.filter(o=>o.course_id===c.id&&o.kind!=='lesson');
     return `<div class="card">${c.cover_url?`<img src="${esc(c.cover_url)}" alt="" style="width:100%;max-height:150px;object-fit:cover;border-radius:10px;margin-bottom:8px">`:''}<div class="row"><div><div class="big">${esc(c.title_en||c.title_ar)}</div><div class="mut"><bdi>${esc(c.code||'')}</bdi> <bdi>${esc(c.instructor||'')}</bdi></div></div>
      <span class="acts" style="margin:0"><button class="btn ghost sm" data-a="editcourse" data-v="${c.id}">تعديل</button><button class="btn ${c.is_published?'ghost':''} sm" data-a="pubcourse" data-v="${c.id}">${c.is_published?'منشورة':'مخفية'}</button></span></div>
      ${os.map(o=>`<div class="row" style="margin-top:8px"><span>${esc(o.title_ar)}</span><button class="btn ghost sm" data-a="price" data-v="${o.id}">${money(o.price_qar)}</button></div>`).join('')}
@@ -650,6 +650,7 @@ document.addEventListener('submit',async e=>{
 <!-- phase1/billing: حسابات المجموعات (014) -->
 <script src="admin-billing.js"></script>
 <script src="admin-month.js"></script>
+<script src="admin-group-video.js"></script>
 <!-- phase1/import: استيراد مادة (008). المكتبات من نفس الموقع (Ajv 8.17.1 + JSZip 3.10.1) -->
 <script src="vendor/import-libs.js"></script>
 <script src="admin-import.js"></script>

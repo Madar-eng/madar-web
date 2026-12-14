@@ -27,9 +27,9 @@ async function loadBilling() {
   if (!S.billingOn) return;
   const [st, ss, bs, bb] = await Promise.all([
     sb.from('students').select('*').order('full_name').limit(2000),
-    sb.from('class_sessions').select('id,title,group_id,starts_at,duration_hours,recorded_only,attendance:session_attendance(mode,price_qar,discount_percent)')
+    sb.from('class_sessions').select('id,title,group_id,lesson_id,starts_at,duration_hours,recorded_only,attendance:session_attendance(mode,price_qar,discount_percent)')
       .not('group_id', 'is', null).is('cancelled_at', null).order('starts_at', { ascending: false }).limit(40),
-    sb.rpc('billing_status'), sb.rpc('billing_balances')]);
+    sb.rpc('billing_status'), sb.rpc('billing_balances'), loadGroupVideos()]);
   S.bGroups = g.data || []; S.bStudents = st.data || []; S.bSessions = ss.data || []; S.bStatus = bs.data || {}; S.bBal = bb.data || [];
   S.bDay = S.bStatus.today ? Math.round((Date.parse(S.bStatus.today) - Date.parse(qToday())) / 864e5) : 0;
   S.bErr = st.error || ss.error || bs.error || bb.error ? 'تعذّر تحميل جزء من الحسابات. يُرجى تحديث الصفحة.' : '';
@@ -66,7 +66,7 @@ function accLog() {
    <h3>آخر الحصص</h3>
    ${S.bSessions.slice(0, 20).map(x => { const net = (x.attendance || []).reduce((a, r) => a + Number(r.price_qar) * (100 - r.discount_percent) / 100, 0);
     return `<div class="card row"><div><b><bdi>${esc(x.title)}</bdi></b><div class="mut">${dayOf(ymdQ(x.starts_at))} · ${hoursAr(Number(x.duration_hours))}${x.recorded_only ? ' · فيديو فقط' : ''} · ${money(net)}</div></div>
-     <button class="btn ghost sm" data-a="bsedit" data-v="${x.id}">تعديل</button></div>`; }).join('') || '<div class="card mut">لا توجد حصص بعد.</div>'}`;
+     <span class="acts" style="margin:0">${gvSessionBtn(x)}<button class="btn ghost sm" data-a="bsedit" data-v="${x.id}">تعديل</button></span></div>`; }).join('') || '<div class="card mut">لا توجد حصص بعد.</div>'}`;
 }
 
 function bNotice() {
@@ -135,7 +135,7 @@ function accGroups() {
      <div style="text-align:end;flex:none"><b>${money(g.default_rate_per_hour)}</b><div class="mut">للساعة</div></div></div>
      ${g.is_active && sg != null && Number(sg) !== Number(g.default_rate_per_hour) ? `<div class="acts"><span class="pending">السعر المقترح ${money(sg)}</span><button class="btn ghost sm" data-a="bgrate" data-v="${g.id}">اعتماد للحصص القادمة</button></div>` : ''}
      ${g.is_active && sg == null && lv === 1 ? '<div class="pending mut">لا يمكن اقتراح سعر الفردي قبل كتابة جامعة الطالب.</div>' : ''}
-     <div class="acts"><button class="btn ghost sm" data-a="bgmem" data-v="${g.id}">الأعضاء</button><button class="btn ghost sm" data-a="bgedit" data-v="${g.id}">تعديل</button></div></div>`; }).join('') || '<div class="card mut">لا توجد مجموعات بعد.</div>'}`;
+     <div class="acts"><button class="btn ghost sm" data-a="bgmem" data-v="${g.id}">الأعضاء</button>${gvBtn(g.id)}<button class="btn ghost sm" data-a="bgedit" data-v="${g.id}">تعديل</button></div></div>`; }).join('') || '<div class="card mut">لا توجد مجموعات بعد.</div>'}`;
 }
 function bGroupFields(g) {
   const sl = g.weekly_slots || [], days = [['', 'بلا'], ...DAYS];
