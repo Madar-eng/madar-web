@@ -672,6 +672,44 @@ export class Billing {
       attendance: att, next };
   }
 
+  // ---------------------------------------------------------------- الفلوس: الدفعات، والإيراد
+  // الدفعات (والخصومات) في فترة: الافتراضي الشهر المفتوح. القيود المعكوسة بتظهر بعلامة، ومش بتدخل في المجموع.
+  payments_list(a: { p_from?: string | null; p_to?: string | null } = {}) {
+    const R = this.openRange();
+    const from = a.p_from && isDate(a.p_from) ? a.p_from : R.from, to = a.p_to && isDate(a.p_to) ? a.p_to : R.to;
+    const rows = this.db.all(`select e.*, s.full_name, exists (select 1 from ledger_entries r where r.reverses_id = e.id) reversed
+        from ledger_entries e join students s on s.id = e.student_id
+        where e.entry_type != 'charge' and e.reverses_id is null and e.occurred_on between ? and ? order by e.occurred_on desc, e.seq desc`, from, to)
+      .map(e => ({ id: e.id, student_id: e.student_id, name: e.full_name, type: e.entry_type, source: e.source, amount: QAR(e.amount), on: e.occurred_on,
+        method: e.method, receipt_path: e.receipt_path, note: e.note, reversed: !!e.reversed }));
+    const live = rows.filter(r => !r.reversed);
+    const by: Record<string, number> = {};
+    for (const r of live.filter(x => x.type === 'payment')) by[r.method || 'other'] = Math.round(((by[r.method || 'other'] || 0) + r.amount!) * 100) / 100;
+    const tot = (xs: typeof rows) => Math.round(xs.reduce((t, r) => t + Math.round(r.amount! * 100), 0)) / 100;
+    return { from, to, label: from === R.from && to === R.to ? R.label : null, rows,
+      total_paid: tot(live.filter(r => r.type === 'payment')), total_credit: tot(live.filter(r => r.type === 'credit')), by_method: by };
+  }
+  // الإيراد: لكل شهر فوترة (آخر 12) المطلوب من الحصص والتسويات والمحصّل، ولكل مجموعة في الشهر المختار
+  revenue(a: { p_period?: string | null } = {}) {
+    const per = this.db.all('select id, label, starts_on, ends_on, closed_at from billing_periods order by starts_on desc limit 12');
+    const sum = (sql: string, ...p: unknown[]) => this.one(sql, ...p).v as number;
+    const months = per.map(p => {
+      const charged = sum(`select coalesce(sum(amount), 0) v from ledger_entries where period_id = ? and entry_type = 'charge'`, p.id);
+      const credit = sum(`select coalesce(sum(amount), 0) v from ledger_entries where period_id = ? and entry_type = 'credit'`, p.id);
+      const paid = sum(`select coalesce(sum(amount), 0) v from ledger_entries where period_id = ? and entry_type = 'payment'`, p.id);
+      const hours = sum(`select coalesce(sum(duration_hours), 0) v from class_sessions where cancelled_at is null and session_date between ? and ?`, p.starts_on, p.ends_on);
+      return { id: p.id, label: p.label, starts_on: p.starts_on, ends_on: p.ends_on, closed: !!p.closed_at, billed: QAR(charged - credit), charged: QAR(charged), credit: QAR(credit), paid: QAR(paid), hours };
+    }).reverse();
+    const pick = per.find(p => p.id === a.p_period) ?? per[0];
+    const groups = pick ? this.db.all(`select g.id, g.title, count(distinct c.id) sessions, coalesce(sum(l.amount), 0) billed
+        from class_sessions c join class_groups g on g.id = c.group_id left join session_attendance at on at.session_id = c.id left join ledger_entries l on l.id = at.ledger_entry_id
+        where c.cancelled_at is null and c.session_date between ? and ? group by g.id order by billed desc`, pick.starts_on, pick.ends_on)
+      .map(g => ({ id: g.id, title: g.title, sessions: g.sessions,
+        hours: sum('select coalesce(sum(duration_hours), 0) v from class_sessions where group_id = ? and cancelled_at is null and session_date between ? and ?', g.id, pick.starts_on, pick.ends_on),
+        billed: QAR(g.billed) })) : [];
+    return { months, period: pick ? { id: pick.id, label: pick.label } : null, groups };
+  }
+
   billing_student(a: { p_student: string }) {
     const s = this.one('select * from students where id = ?', a.p_student);
     if (!s) fail('student_not_found');

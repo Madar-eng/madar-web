@@ -12,6 +12,8 @@ const READ: Record<string, (b: Billing, a: any) => unknown> = {
   dashboard: b => b.dashboard(),
   schedule: (b, a) => b.schedule(a),
   billing_group: (b, a) => b.billing_group(a),
+  payments_list: (b, a) => b.payments_list(a),
+  revenue: (b, a) => b.revenue(a),
   calendar_info: b => b.calendar_info(),
   billing_balances: b => b.billing_balances(),
   billing_student: (b, a) => b.billing_student(a),

@@ -1,16 +1,27 @@
-// التشغيل على Cloudflare: نفس accView بتاعة admin-ledger.js بأقسام الحسابات الخمسة بس (من غير اشتراكات التطبيق).
+// التشغيل على Cloudflare: 5 أقسام (اليوم، المجموعات، الطلاب، الفلوس، المزيد)، وجوه كل قسم تابات صغيرة.
+// المحتوى والدعم والأجهزة لسه على Supabase (لوحة madareng.net/admin)، فـ«المزيد» فيه رابطها.
+const SECS = [['today', 'اليوم'], ['groups', 'المجموعات'], ['students', 'الطلاب'], ['money', 'الفلوس'], ['more', 'المزيد']];
+const SUBS = {
+  today: [['today', 'اليوم'], ['sched', 'الجدول'], ['log', 'تسجيل حصة']],
+  groups: [['groups', 'المجموعات']],
+  students: [['bstudents', 'سجل الطلاب'], ['quick', 'تسجيل سريع']],
+  money: [['balances', 'المستحقات'], ['payments', 'الدفعات'], ['month', 'قفل الشهر'], ['revenue', 'الإيراد']],
+  more: [['more', 'المزيد']],
+};
+const secOf = tab => (SECS.find(([k]) => SUBS[k].some(([t]) => t === tab)) || SECS[0])[0];
 accView = function () {
-  const T = [['today', 'اليوم'], ['sched', 'الجدول'], ['log', 'تسجيل حصة'], ['quick', 'تسجيل سريع'], ['balances', 'المستحقات'], ['month', 'قفل الشهر'], ['groups', 'المجموعات'], ['bstudents', 'سجل الطلاب']];
-  const body = { today: accToday, sched: accSched, log: accLog, quick: accQuick, groups: accGroups, bstudents: accStudents, month: accMonth, balances: accGroupBalances }[S.accTab] || accLog;
+  const body = { today: accToday, sched: accSched, log: accLog, quick: accQuick, groups: accGroups, bstudents: accStudents, month: accMonth,
+    balances: accGroupBalances, payments: accPayments, revenue: accRevenue, more: accMore }[S.accTab] || accToday;
   if (S.bstu) return accStudentPage();
   if (S.bgp && S.accTab === 'groups') return accGroupPage();
   if (S.bs && S.accTab === 'log') return body();
-  return `<h2>الحسابات</h2><div class="acts" style="margin:0 0 12px">${T.map(([k, t]) =>
-    `<button class="btn ${S.accTab === k ? '' : 'ghost'} sm" data-a="acctab" data-v="${k}">${t}</button>`).join('')}</div>${body()}`;
+  const sec = secOf(S.accTab), subs = SUBS[sec];
+  return `<h2>${SECS.find(([k]) => k === sec)[1]}</h2>${subs.length > 1 ? `<div class="acts" style="margin:0 0 12px">${subs.map(([k, t]) =>
+    `<button class="btn ${S.accTab === k ? '' : 'ghost'} sm" data-a="acctab" data-v="${k}">${t}</button>`).join('')}</div>` : ''}${body()}`;
 };
 // ---------------------------------------------------------------- اليوم: حصص النهارده، واللي فات، وأرقام الشهر
 const loadBillingBase = loadBilling;
-loadBilling = async function () { await loadBillingBase(); S.dash = null; S.sch = null; if (S.bgp) { try { S.bgp = await bGroupLoad(S.bgp.id); } catch { S.bgp = null; } } };
+loadBilling = async function () { await loadBillingBase(); S.dash = null; S.sch = null; S.pay = null; S.revD = null; if (S.bgp) { try { S.bgp = await bGroupLoad(S.bgp.id); } catch { S.bgp = null; } } };
 // «لم تُعقد»: بتتشال من القايمة على المتصفح ده (مش في الحسابات)
 const dSkips = () => { try { return JSON.parse(localStorage.getItem('madar_dash_skip') || '{}'); } catch { return {}; } };
 async function dashLoad() {
@@ -190,8 +201,79 @@ Object.assign(A, {
 // قايمة المجموعات: زرار «فتح» لكل مجموعة
 const accGroupsBase = accGroups;
 accGroups = function () { return accGroupsBase().replace(/<button class="btn ghost sm" data-a="bgmem" data-v="([^"]+)">/g, '<button class="btn sm" data-a="bgpopen" data-v="$1">فتح</button>$&'); };
+// سجل الطلاب: الرصيد جنب كل طالب
+const accStudentsBase = accStudents;
+accStudents = function () {
+  const bal = new Map(S.bBal.map(b => [b.student_id, b]));
+  return accStudentsBase().replace(/<button class="btn ghost sm" data-a="bstu" data-v="([^"]+)">فتح<\/button>/g, (m, id) => { const b = bal.get(id);
+    return `<div style="text-align:end;flex:none">${b ? `<b>${money(b.balance)}</b>${b.overdue ? ' <span class="pill pending">متأخر</span>' : ''}<div class="mut">${b.balance < 0 ? 'رصيد له' : 'المطلوب'}</div>` : '<div class="mut">لا مبالغ</div>'}${m}</div>`; });
+};
 const acctabBase = A.acctab;
+A.accsec = v => A.acctab(SUBS[v][0][0]);
 A.acctab = function (v) { S.bgp = null; return acctabBase(v); };
+// ---------------------------------------------------------------- الفلوس: الدفعات والإيراد
+async function payLoad() {
+  if (S.payBusy) return; S.payBusy = true;
+  try { const r = await sb.rpc('payments_list', { p_from: S.payFrom || null, p_to: S.payTo || null }); if (r.error) throw new Error(r.error.message); S.pay = r.data; S.payErr = null; }
+  catch (e) { S.payErr = lerr(e.message); }
+  S.payBusy = false; if (S.accTab === 'payments' && !S.bstu) render();
+}
+function accPayments() {
+  const P = S.pay;
+  if (!P) { if (!S.payErr) payLoad(); return `<div class="card mut">${S.payErr ? esc(S.payErr) : 'جارٍ التحميل…'}</div>`; }
+  const meth = Object.entries(P.by_method);
+  return `<div class="card"><div class="row" style="align-items:end;gap:8px;flex-wrap:wrap">
+     <label style="flex:1">من <input type="date" id="pay_from" value="${esc(P.from)}"></label><label style="flex:1">إلى <input type="date" id="pay_to" value="${esc(P.to)}"></label>
+     <button class="btn ghost sm" data-a="payrange">عرض</button><button class="btn ghost sm" data-a="payopen">الشهر المفتوح</button></div></div>
+   <div class="dtiles"><div class="card"><div class="mut">المحصّل${P.label ? ' في ' + esc(P.label) : ''}</div><div class="dnum">${money(P.total_paid)}</div>
+     <div class="mut">${meth.map(([k, v]) => `${METHOD_AR[k] || esc(k)} ${money(v)}`).join(' · ') || '—'}</div></div>
+    <div class="card"><div class="mut">التسويات والخصومات</div><div class="dnum">${money(P.total_credit)}</div></div></div>
+   <div class="row" style="align-items:center"><h3>${arCount(P.rows.length, 'عملية', 'عمليتان', 'عمليات', 'عملية')}</h3>${P.rows.length ? '<button class="btn ghost sm" data-a="paycsv">تصدير إلى Excel</button>' : ''}</div>
+   ${P.rows.map(r => `<div class="card row" ${r.reversed ? 'style="opacity:.6"' : ''}><div><a href="#" data-a="bstu" data-v="${r.student_id}"><b>${esc(r.name)}</b></a>${r.reversed ? ' <span class="pill rejected">ملغاة</span>' : ''}
+      <div class="mut">${esc(dayOf(r.on))} · ${r.type === 'payment' ? (METHOD_AR[r.method] || 'دفعة') : 'تسوية أو خصم'}${r.note ? ' · ' + esc(r.note) : ''}</div></div>
+      <div style="text-align:end;flex:none"><b class="approved">${money(r.amount)}</b>${r.receipt_path ? `<div><button class="btn ghost sm" data-a="breceipt" data-v="${esc(r.receipt_path)}">الإيصال</button></div>` : ''}</div></div>`).join('') || '<div class="card mut">لا توجد دفعات في هذه الفترة.</div>'}`;
+}
+async function revLoad() {
+  if (S.revBusy) return; S.revBusy = true;
+  try { const r = await sb.rpc('revenue', { p_period: S.revPer || null }); if (r.error) throw new Error(r.error.message); S.revD = r.data; S.revErr = null; }
+  catch (e) { S.revErr = lerr(e.message); }
+  S.revBusy = false; if (S.accTab === 'revenue' && !S.bstu) render();
+}
+function accRevenue() {
+  const R = S.revD;
+  if (!R) { if (!S.revErr) revLoad(); return `<div class="card mut">${S.revErr ? esc(S.revErr) : 'جارٍ التحميل…'}</div>`; }
+  if (!R.months.length) return '<div class="card mut">لا توجد أشهر بعد. يبدأ الإيراد بعد تسجيل أول حصة.</div>';
+  return `<div class="card"><b>المطلوب كل شهر</b><div class="mut">الحصص بعد التسويات والخصومات.</div>${dBars(R.months.map(m => ({ label: m.label.split(' ')[0], v: m.billed, tip: `${m.label}: ${money(m.billed)}، المحصّل ${money(m.paid)}` })), v => Number(v).toLocaleString('en'))}</div>
+   <div class="card" style="overflow-x:auto"><table class="dtab"><thead><tr><th>الشهر</th><th>الساعات</th><th>المطلوب</th><th>المحصّل</th><th></th></tr></thead><tbody>
+    ${[...R.months].reverse().map(m => `<tr><td>${esc(m.label)}${m.closed ? '' : ' <span class="pill pending">مفتوح</span>'}</td><td>${m.hours}</td><td>${money(m.billed)}</td><td>${money(m.paid)}</td>
+      <td><button class="btn ghost sm" data-a="revper" data-v="${m.id}">المجموعات</button></td></tr>`).join('')}</tbody></table>
+    <div class="acts"><button class="btn ghost sm" data-a="revcsv">تصدير إلى Excel</button></div></div>
+   ${R.period ? `<div class="card"><b>المجموعات في ${esc(R.period.label)}</b>${R.groups.map(g => `<div class="row" style="border-top:1px solid var(--line);padding:6px 0">
+      <div><a href="#" data-a="bgpopen" data-v="${g.id}"><bdi>${esc(g.title)}</bdi></a><div class="mut">${arCount(g.sessions, 'حصة', 'حصتان', 'حصص', 'حصة')} · ${esc(hoursAr(g.hours))}</div></div><b style="flex:none">${money(g.billed)}</b></div>`).join('') || '<div class="mut">لا توجد حصص.</div>'}</div>` : ''}`;
+}
+// ---------------------------------------------------------------- المزيد
+function accMore() {
+  return `<div class="card"><b>المحتوى والدعم والأجهزة</b><div class="mut">ما زالت في لوحة الإدارة الحالية إلى أن تنتقل إلى هنا.</div>
+     <div class="acts"><a class="btn ghost sm" href="https://madareng.net/admin" target="_blank" rel="noopener">فتح لوحة madareng.net</a></div></div>
+   <div class="card"><b>الجدول في Google Calendar</b><div class="mut">رابط سري يُضاف مرة واحدة إلى تقويمك.</div><div class="acts"><button class="btn ghost sm" data-a="acctab" data-v="sched">فتح الجدول</button></div></div>
+   <div class="card"><b>التصدير إلى Excel</b><div class="acts"><button class="btn ghost sm" data-a="morecsv" data-v="students">سجل الطلاب</button><button class="btn ghost sm" data-a="morecsv" data-v="balances">المستحقات</button></div></div>
+   <div class="card"><b>بداية الحسابات</b><div class="mut">${esc(dayOf(S.bStatus.start_on || ''))}. الشهر يُقفل يوم 27.</div></div>`;
+}
+Object.assign(A, {
+  payrange() { S.payFrom = $('#pay_from').value || null; S.payTo = $('#pay_to').value || null; S.pay = null; render(); },
+  payopen() { S.payFrom = S.payTo = null; S.pay = null; render(); },
+  paycsv() { const P = S.pay; saveCsv(`madar-payments-${P.from}-${P.to}.csv`, [['التاريخ', 'الطالب', 'النوع', 'الطريقة', 'المبلغ', 'ملاحظة', 'ملغاة'],
+    ...P.rows.map(r => [r.on, r.name, r.type === 'payment' ? 'دفعة' : 'تسوية أو خصم', METHOD_AR[r.method] || '', r.amount, r.note || '', r.reversed ? 'نعم' : ''])]); },
+  revper(id) { S.revPer = id; S.revD = null; render(); },
+  revcsv() { saveCsv('madar-revenue.csv', [['الشهر', 'من', 'إلى', 'الساعات', 'الحصص', 'التسويات', 'المطلوب', 'المحصّل'],
+    ...S.revD.months.map(m => [m.label, m.starts_on, m.ends_on, m.hours, m.charged, m.credit, m.billed, m.paid])]); },
+  morecsv(v) {
+    if (v === 'students') return saveCsv('madar-students.csv', [['الاسم', 'الهاتف', 'الجامعة', 'المجموعات', 'الحالة'],
+      ...S.bStudents.map(s => [s.full_name, s.phone || '', s.university || '', S.bGroups.filter(g => g.members.some(m => m.student_id === s.id && !m.left_on)).map(g => g.title).join('، '), s.is_active ? 'نشط' : 'متوقف'])]);
+    saveCsv('madar-balances.csv', [['الاسم', 'الهاتف', 'الإجمالي', 'المدفوع', 'المطلوب', 'متأخر'], ...S.bBal.map(b => [b.name, b.phone || '', b.total, b.paid, b.balance, b.overdue ? 'نعم' : ''])]);
+  },
+});
+
 // ---------------------------------------------------------------- تسجيل سريع: طالب جديد (أو موجود) في مجموعة أو أكثر بحفظة واحدة
 S.qk = { pick: null, groups: {}, done: [] };
 function qkHits(name) {
