@@ -40,7 +40,7 @@ export default {
     const email = local ? 'local@dev' : await verifyAccess(req, env);
     if (!email) return new Response('غير مسموح', { status: 403 });
     // صفحة إدخال التجربة وأمر المسح على staging بس
-    const stagingOnly = /^\/(trial(\.html|\.js)?|scenario-close\.js|api\/staging\/.*)$/.test(url.pathname);
+    const stagingOnly = /^\/(trial(\.html|\.js)?|scenario-close\.js|seed-demo\.js|api\/staging\/.*)$/.test(url.pathname);
     if (stagingOnly && env.STAGING !== '1') return new Response('Not found', { status: 404 });
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     // طلبات الكتابة من نفس الموقع بس

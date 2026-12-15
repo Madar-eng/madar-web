@@ -13,6 +13,9 @@ button.ghost{background:#fff;color:#1d4ed8}button:disabled{opacity:.5}
 <p><button id="run" disabled>امسح وأدخل ثم افحص</button> <button id="check" class="ghost">افحص فقط</button> <button id="wipe" class="ghost">امسح كل البيانات</button></p>
 <h3>تجربة قفل الشهر (بيانات وهمية)</h3>
 <p>3 طلبة تجريبيين ومجموعتان: يُقفل يناير يوم 27، وتُفحص الكشوف ورسائل الواتساب، وترحيل الرصيد لفبراير، ثم تُمسح البيانات.</p>
+<h3>بيانات تجربة</h3>
+<p>أسماء وهمية فقط: 14 طالبًا و5 مجموعات بمواعيد أسبوعية (منها اليوم)، وحصص الأسابيع الماضية، وشهر مقفل، ودفعات ومبالغ متبقية. يُمسح كل ما في الحسابات أولًا، ويمكن مسحها بعد ذلك بزر «امسح كل البيانات».</p>
+<p><button id="seed">املأ بيانات تجربة</button></p>
 <p><button id="close" class="ghost">شغّل تجربة قفل الشهر</button></p>
 <h3>تجربة النسخة الاحتياطية (بيانات وهمية)</h3>
 <p>تُنشأ بيانات وهمية ويُقفل يناير، ثم تُحفظ نسخة على R2، ثم يُمسح كل شيء ويُسترجع من النسخة، ويُتحقَّق أن كل شيء عاد كما كان.</p>
@@ -21,6 +24,12 @@ button.ghost{background:#fff;color:#1d4ed8}button:disabled{opacity:.5}
 <script src="/trial.js"></script>
 <script type="module">
 import { closeScenario, backupScenario } from '/scenario-close.js';
+import { seedDemo } from '/seed-demo.js';
+document.querySelector('#seed').onclick = () => busy(async () => {
+  if (!confirm('سيُمسح كل ما في الحسابات على نسخة التجربة، ثم تُملأ ببيانات تجربة بأسماء وهمية. متابعة؟')) return;
+  document.querySelector('#log').textContent = '';
+  await seedDemo({ rpc: async (n, a) => (await rpc(n, a)).data, wipe, log });
+});
 const post = async (p, b) => { const r = await fetch(p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}) });
   const j = await r.json().catch(() => null); if (!r.ok || !j || j.error) throw new Error(p + ': ' + (j && j.error || 'HTTP ' + r.status)); return j.data; };
 document.querySelector('#bk').onclick = () => busy(async () => {
