@@ -45,8 +45,9 @@ export function normalizePhone(p: unknown): string | null {
 const phoneValid = (p: string) => /^\+[1-9][0-9]{7,14}$/.test(p);
 
 // _qar_text: 1,234.5 (من غير أصفار زيادة)
-// سطر الدفع في رسالة الواتساب (أحمد: «التحويل فورًا» وجنبه «أحمد عقل»)
-export const PAY_LINE = 'التحويل عبر فورًا: *أحمد عقل*';
+// سطر الدفع في رسالة الواتساب (أحمد: «التحويل فورًا» وجنبه معرّف فورًا بتاعه)، والسطر الأخير
+export const PAY_LINE = 'التحويل فورًا: *ahmedakl*';
+export const MSG_FOOTER = 'هذه رسالة مولّدة تلقائيًا من موقع مدار.';
 
 export function qarText(c: number): string {
   const neg = c < 0, a = Math.abs(c), whole = Math.floor(a / 100), frac = a % 100;
@@ -400,7 +401,8 @@ export class Billing {
     if (st.opening !== 0) out.push(`${st.opening < 0 ? 'رصيد سابق لكم' : 'الرصيد السابق'}: ${R}${rial(Math.abs(st.opening))}`);
     if (st.payments !== 0) out.push(`المدفوع: ${R}${rial(st.payments)}`);
     out.push(st.closing < 0 ? `*الرصيد لصالحكم: ${R}${rial(-st.closing)}*` : `*المطلوب: ${R}${rial(st.closing)}*`);
-    if (st.closing > 0) out.push('', `${PAY_LINE}`);
+    if (st.closing > 0) out.push('', PAY_LINE);
+    out.push('', `_${MSG_FOOTER}_`);
     return out.join('\n');
   }
   private stOut(st: any) {
