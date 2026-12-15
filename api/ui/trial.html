@@ -11,6 +11,17 @@ button.ghost{background:#fff;color:#1d4ed8}button:disabled{opacity:.5}
 <p>هذه الصفحة موجودة على نسخة التجربة فقط. اختر ملف النداءات الذي أعدّه Claude Code على الجهاز. يُمسح كل ما في الحسابات أولًا، ثم تُدخَل بيانات ديسمبر، ثم يُفحص المجموع.</p>
 <p><input type="file" id="f" accept=".json"></p>
 <p><button id="run" disabled>امسح وأدخل ثم افحص</button> <button id="check" class="ghost">افحص فقط</button> <button id="wipe" class="ghost">امسح كل البيانات</button></p>
+<h3>تجربة قفل الشهر (بيانات وهمية)</h3>
+<p>3 طلبة تجريبيين ومجموعتان: يُقفل يناير يوم 27، وتُفحص الكشوف ورسائل الواتساب، وترحيل الرصيد لفبراير، ثم تُمسح البيانات.</p>
+<p><button id="close" class="ghost">شغّل تجربة قفل الشهر</button></p>
 <div id="log"></div>
 <script src="/trial.js"></script>
+<script type="module">
+import { closeScenario } from '/scenario-close.js';
+document.querySelector('#close').onclick = () => busy(async () => {
+  if (!confirm('سيُمسح كل ما في الحسابات على نسخة التجربة، ثم تُجرى تجربة القفل ببيانات وهمية وتُمسح. متابعة؟')) return;
+  document.querySelector('#log').textContent = '';
+  await closeScenario({ rpc: async (n, a) => (await rpc(n, a)).data, wipe, log });
+});
+</script>
 </body></html>
