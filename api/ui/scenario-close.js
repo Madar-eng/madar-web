@@ -87,3 +87,42 @@ export async function closeScenario(api) {
   log(fails ? `❌ ${fails} فحص فشل` : '✅ تجربة قفل الشهر كلها نجحت', fails ? 'bad' : 'ok');
   return fails;
 }
+
+// تجربة النسخة الاحتياطية: بيانات وهمية ← قفل يناير ← نسخة على R2 ← مسح ← رجوع منها ← لازم كل حاجة ترجع زي ما كانت.
+export async function backupScenario(api) {
+  const { rpc, log } = api;
+  let fails = 0;
+  const ok = (cond, text) => { if (!cond) fails++; log((cond ? '✅ ' : '❌ ') + text, cond ? '' : 'bad'); return cond; };
+  const snap = async () => JSON.stringify([await rpc('students_list', {}), await rpc('billing_balances', {}), await rpc('closed_periods', {}),
+    await rpc('recent_sessions', {}), await rpc('billing_month', { p_on: '2027-01-01' })]);
+
+  await api.wipe(); log('اتمسحت البيانات.');
+  await rpc('staging_set_clock', { start_on: '2027-01-01', today: '2027-01-10' });
+  for (const s of [S1, S2, S3]) await rpc('student_create', { id: s, full_name: N[s] });
+  await rpc('group_create', { id: G1, title: 'Trial Calc A', delivery: 'live', default_rate_per_hour: 100, weekly_slots: [] });
+  for (const s of [S1, S2, S3]) await rpc('member_upsert', { group_id: G1, student_id: s, attend_mode: 'live' });
+  await rpc('billing_save_session', { p_session: sid(1), p_group: G1, p_date: '2027-01-05', p_hours: 2,
+    p_rows: [{ student_id: S1, mode: 'live' }, { student_id: S2, mode: 'live', discount: 50 }, { student_id: S3, mode: 'absent', charge: true }] });
+  await rpc('billing_record_payment', { p_id: pid(2), p_student: S2, p_amount: 100, p_method: 'cash', p_paid_on: '2027-01-10' });
+  await rpc('staging_set_clock', { today: '2027-01-27' });
+  const per = (await rpc('billing_month', { p_on: '2027-01-01' })).period;
+  await rpc('billing_close_period', { p_period: per.id });
+  await rpc('billing_mark_sent', { p_period: per.id, p_student: S1 });
+  const before = await snap();
+  log('اتعملت بيانات وهمية واتقفل يناير.');
+
+  const b = await api.backupNow();
+  ok(b && b.size > 0, `اتعملت نسخة على R2: ${b.key} (${b.size} بايت)`);
+  await api.wipe();
+  ok((await rpc('students_list', {})).length === 0, 'بعد المسح: مفيش طلبة');
+  const t0 = Date.now();
+  const counts = await api.restore(b.key);
+  ok(counts.students === 3 && counts.ledger_entries > 0, `الرجوع من النسخة (${Date.now() - t0} ms): ${counts.students} طلبة و${counts.ledger_entries} قيد و${counts.statements} كشف`);
+  ok((await snap()) === before, 'كل حاجة رجعت زي ما كانت بالظبط (الطلبة والأرصدة والكشوف والحصص و«تم الإرسال»)');
+  try { await rpc('billing_reopen_period', { p_period: per.id, p_reason: 'تجربة' }); ok(false, 'إعادة الفتح بعد «تم الإرسال» لازم تترفض بعد الرجوع'); }
+  catch (e) { ok(String(e.message).includes('already_sent'), 'القواعد شغالة بعد الرجوع (إعادة الفتح بعد «تم الإرسال» بتترفض)'); }
+
+  await api.wipe(); log('اتمسحت البيانات التجريبية، والحسابات رجعت فاضية. (النسخة نفسها فاضلة على R2، وهتتكتب فوقها نسخة الليلة.)');
+  log(fails ? `❌ ${fails} فحص فشل` : '✅ تجربة النسخة الاحتياطية كلها نجحت', fails ? 'bad' : 'ok');
+  return fails;
+}

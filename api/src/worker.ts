@@ -49,6 +49,20 @@ export default {
       const stub = env.BILLING.get(env.BILLING.idFromName('billing'));
       return json(await stub.stagingWipe(email));
     }
+    // staging: النسخ الاحتياطية اللي على R2، والرجوع من واحدة منها
+    if (url.pathname === '/api/staging/backups' && req.method === 'GET') {
+      const list = await env.FILES.list({ prefix: 'backups/billing-' });
+      return json({ data: list.objects.map(o => ({ key: o.key, size: o.size, uploaded: o.uploaded })) });
+    }
+    if (url.pathname === '/api/staging/backup-now' && req.method === 'POST') return json({ data: await backup(env) });
+    if (url.pathname === '/api/staging/restore' && req.method === 'POST') {
+      const key = String((await req.json().catch(() => ({})) as any).key ?? '');
+      if (!/^backups\/billing-\d{4}-\d{2}-\d{2}\.json$/.test(key)) return json({ error: 'bad_backup' }, 400);
+      const o = await env.FILES.get(key);
+      if (!o) return json({ error: 'not_found' }, 404);
+      const stub = env.BILLING.get(env.BILLING.idFromName('billing'));
+      return json(await stub.restore(email, await o.text()));
+    }
     // الإيصالات: رفع (بيرجّع المسار) وفتح
     if (url.pathname === '/api/receipts' && req.method === 'POST') {
       const type = (req.headers.get('content-type') ?? '').split(';')[0].trim();
@@ -71,18 +85,23 @@ export default {
 
   // نسخة كل ليلة على R2 (3 الصبح بتوقيت قطر)، ونحتفظ بآخر 90 يوم
   async scheduled(_c: ScheduledController, env: Env): Promise<void> {
-    const stub = env.BILLING.get(env.BILLING.idFromName('billing'));
-    const dump = await stub.dump();
-    const day = new Date().toISOString().slice(0, 10);
-    await env.FILES.put(`backups/billing-${day}.json`, dump, { httpMetadata: { contentType: 'application/json' } });
-    const old = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
-    const pre = 'backups/billing-';
-    const list = await env.FILES.list({ prefix: pre });
-    const del = list.objects.map(o => o.key).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k.slice(pre.length, pre.length + 10)) && k.slice(pre.length, pre.length + 10) < old);
-    if (del.length) await env.FILES.delete(del);
-    console.log('backup', day, dump.length, 'deleted', del.length);
+    await backup(env);
   },
 };
+
+async function backup(env: Env) {
+  const stub = env.BILLING.get(env.BILLING.idFromName('billing'));
+  const dump = await stub.dump();
+  const day = new Date().toISOString().slice(0, 10);
+  await env.FILES.put(`backups/billing-${day}.json`, dump, { httpMetadata: { contentType: 'application/json' } });
+  const old = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
+  const pre = 'backups/billing-';
+  const list = await env.FILES.list({ prefix: pre });
+  const del = list.objects.map(o => o.key).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k.slice(pre.length, pre.length + 10)) && k.slice(pre.length, pre.length + 10) < old);
+  if (del.length) await env.FILES.delete(del);
+  console.log('backup', day, dump.length, 'deleted', del.length);
+  return { key: `backups/billing-${day}.json`, size: dump.length, deleted: del.length };
+}
 
 // ------------------------------------------------------------------ قاعدة البيانات
 export class BillingDO extends DurableObject<Env> {
@@ -114,6 +133,31 @@ export class BillingDO extends DurableObject<Env> {
     migrate(this.db);
     console.log('staging wipe by', actor);
     return { data: null };
+  }
+  // الرجوع من نسخة (JSON بتاع dump): بيمسح كل حاجة ويرجّع الجداول بترتيب إنشائها. على staging بس لحد دلوقتي.
+  async restore(actor: string, text: string) {
+    if (this.env.STAGING !== '1') return { error: 'not_found' };
+    let tables: Record<string, any[]>;
+    try { tables = JSON.parse(text).tables; if (!tables || !Array.isArray(tables.students)) throw 0; } catch { return { error: 'bad_backup' }; }
+    await this.ctx.storage.deleteAll();
+    migrate(this.db);
+    const counts: Record<string, number> = {};
+    this.db.tx(() => {
+      const order = this.db.all("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name not like '_cf_%' order by rowid").map(r => r.name as string);
+      for (const t of order) {
+        const rows = tables[t] ?? [];
+        if (t === 'meta' || t === 'config') this.db.run(`delete from "${t}"`);
+        if (t === 'ledger_entries') rows.sort((x, y) => x.seq - y.seq);
+        const cols = new Set(this.db.all(`select name from pragma_table_info('${t}')`).map(r => r.name as string));
+        for (const r of rows) {
+          const k = Object.keys(r).filter(c => cols.has(c));
+          this.db.run(`insert into "${t}" (${k.map(c => `"${c}"`).join(', ')}) values (${k.map(() => '?').join(', ')})`, ...k.map(c => r[c]));
+        }
+        counts[t] = rows.length;
+      }
+    });
+    console.log('restore by', actor, JSON.stringify(counts));
+    return { data: counts };
   }
   async dump(): Promise<string> {
     const out: Record<string, unknown[]> = {};

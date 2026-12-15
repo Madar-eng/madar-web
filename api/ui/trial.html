@@ -14,10 +14,20 @@ button.ghost{background:#fff;color:#1d4ed8}button:disabled{opacity:.5}
 <h3>تجربة قفل الشهر (بيانات وهمية)</h3>
 <p>3 طلبة تجريبيين ومجموعتان: يُقفل يناير يوم 27، وتُفحص الكشوف ورسائل الواتساب، وترحيل الرصيد لفبراير، ثم تُمسح البيانات.</p>
 <p><button id="close" class="ghost">شغّل تجربة قفل الشهر</button></p>
+<h3>تجربة النسخة الاحتياطية (بيانات وهمية)</h3>
+<p>تُنشأ بيانات وهمية ويُقفل يناير، ثم تُحفظ نسخة على R2، ثم يُمسح كل شيء ويُسترجع من النسخة، ويُتحقَّق أن كل شيء عاد كما كان.</p>
+<p><button id="bk" class="ghost">شغّل تجربة النسخة الاحتياطية</button></p>
 <div id="log"></div>
 <script src="/trial.js"></script>
 <script type="module">
-import { closeScenario } from '/scenario-close.js';
+import { closeScenario, backupScenario } from '/scenario-close.js';
+const post = async (p, b) => { const r = await fetch(p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}) });
+  const j = await r.json().catch(() => null); if (!r.ok || !j || j.error) throw new Error(p + ': ' + (j && j.error || 'HTTP ' + r.status)); return j.data; };
+document.querySelector('#bk').onclick = () => busy(async () => {
+  if (!confirm('سيُمسح كل ما في الحسابات على نسخة التجربة، ثم تُجرى تجربة النسخة الاحتياطية ببيانات وهمية وتُمسح. متابعة؟')) return;
+  document.querySelector('#log').textContent = '';
+  await backupScenario({ rpc: async (n, a) => (await rpc(n, a)).data, wipe, log, backupNow: () => post('/api/staging/backup-now'), restore: key => post('/api/staging/restore', { key }) });
+});
 document.querySelector('#close').onclick = () => busy(async () => {
   if (!confirm('سيُمسح كل ما في الحسابات على نسخة التجربة، ثم تُجرى تجربة القفل ببيانات وهمية وتُمسح. متابعة؟')) return;
   document.querySelector('#log').textContent = '';
