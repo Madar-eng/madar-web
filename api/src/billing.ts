@@ -387,7 +387,7 @@ export class Billing {
   // وتحت المجموع والمدفوع والمطلوب، وطريقة الدفع. نص عادي بعلامات واتساب (*عريض*)، والسطور اللي بتبدأ برقم قبلها RLM عشان تفضل يمين لشمال.
   message(name: string, label: string, st: ReturnType<Billing['statement']>): string {
     const R = '\u200F', rial = (c: number) => (c < 0 ? '\u2066' + qarText(c) + '\u2069' : qarText(c)) + ' ريال', bar = '━━━━━━━━━━━━';
-    const out = ['السلام عليكم ورحمة الله،', `🤖 *مدار | كشف حساب ${label}*`, `👤 *${name}*`, bar];
+    const out = ['السلام عليكم ورحمة الله وبركاته،', `🤖 *مدار | كشف حساب ${label}*`, `👤 *${name}*`, bar];
     for (const l of st.lines) {
       const tag = l.tag === 'absent' ? ' (غياب محسوب)' : l.tag === 'video' ? ' (فيديو)' : '';
       out.push(`${l.tag === 'video' ? '🎥' : '📚'} *${l.group}*${tag}`);
