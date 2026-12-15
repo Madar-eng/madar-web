@@ -614,12 +614,70 @@ export class Billing {
       debtors: debt.slice(0, 5).map(b => ({ student_id: b.student_id, name: b.name, balance: b.balance, overdue: b.overdue })), debtors_count: debt.length,
       debt_total: Math.round(debt.reduce((t, b) => t + Math.round((b.balance ?? 0) * 100), 0)) / 100 };
   }
+  // ---------------------------------------------------------------- صفحة المجموعة وصفحة الطالب: كل حاجة في مكان واحد
+  // الشهر المفتوح (من غير ما يتعمل لو مش موجود)
+  private openRange() {
+    const st = this.billing_status();
+    return { label: this.one('select label from billing_periods where starts_on = ?', st.next_starts_on)?.label ?? null, from: st.next_starts_on as string, to: st.next_ends_on as string };
+  }
+  // المواعيد الجاية من المواعيد الأسبوعية (أول n من النهارده)
+  private nextSlots(slots: { day: string; time: string }[], n: number) {
+    const keys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'], out: { date: string; time: string }[] = [];
+    for (let i = 0; i < 14 && out.length < n; i++) {
+      const on = addDays(this.today(), i), k = keys[new Date(on + 'T00:00:00Z').getUTCDay()];
+      for (const s of slots.filter(x => x.day === k).sort((x, y) => (x.time < y.time ? -1 : 1))) if (out.length < n) out.push({ date: on, time: s.time || '' });
+    }
+    return out;
+  }
+  billing_group(a: { p_group: string }) {
+    const g = this.one('select * from class_groups where id = ?', a.p_group);
+    if (!g) fail('group_not_found');
+    const R = this.openRange(), bal = new Map(this.balances().map(b => [b.student_id, b.balance]));
+    const members = this.db.all(`select m.*, s.full_name, s.phone from group_members m join students s on s.id = m.student_id where m.group_id = ?`, g.id)
+      .sort((x, y) => (x.left_on ? 1 : 0) - (y.left_on ? 1 : 0) || nameCmp(x.full_name, y.full_name))
+      .map(m => {
+        const t = this.one(`select coalesce(sum(a.mode = 'live'), 0) live, coalesce(sum(a.mode = 'video'), 0) video, coalesce(sum(a.mode = 'absent'), 0) absent,
+            coalesce(sum(l.amount), 0) charged from session_attendance a join class_sessions c on c.id = a.session_id left join ledger_entries l on l.id = a.ledger_entry_id
+            where a.student_id = ? and c.group_id = ? and c.cancelled_at is null and c.session_date between ? and ?`, m.student_id, g.id, R.from, R.to);
+        return { student_id: m.student_id, name: m.full_name, phone: m.phone, attend_mode: m.attend_mode, rate_override: QAR(m.rate_override), joined_on: m.joined_on, left_on: m.left_on,
+          balance: QAR(bal.get(m.student_id) ?? 0), month: { live: t.live, video: t.video, absent: t.absent, charged: QAR(t.charged) } };
+      });
+    const sessions = this.db.all(`select c.id, c.session_date, c.start_time, c.duration_hours, c.recorded_only,
+        coalesce(sum(a.mode = 'live'), 0) live, coalesce(sum(a.mode = 'video'), 0) video, coalesce(sum(a.mode = 'absent'), 0) absent, coalesce(sum(l.amount), 0) charged
+        from class_sessions c left join session_attendance a on a.session_id = c.id left join ledger_entries l on l.id = a.ledger_entry_id
+        where c.group_id = ? and c.cancelled_at is null group by c.id order by c.session_date desc, c.start_time desc limit 30`, g.id)
+      .map(c => ({ id: c.id, date: c.session_date, time: c.start_time, hours: c.duration_hours, recorded_only: !!c.recorded_only, live: c.live, video: c.video, absent: c.absent, charged: QAR(c.charged) }));
+    const m = this.one(`select count(*) n, coalesce(sum(duration_hours), 0) h from class_sessions where group_id = ? and cancelled_at is null and session_date between ? and ?`, g.id, R.from, R.to);
+    const billed = this.one(`select coalesce(sum(l.amount), 0) v from ledger_entries l join class_sessions c on c.id = l.session_id
+        where c.group_id = ? and l.entry_type = 'charge' and c.cancelled_at is null and c.session_date between ? and ?`, g.id, R.from, R.to).v;
+    const slots = (JSON.parse(g.weekly_slots || '[]') as any[]).filter(x => x && x.day);
+    return { id: g.id, month: { label: R.label, from: R.from, to: R.to, sessions: m.n, hours: m.h, billed: QAR(billed) },
+      next: g.is_active ? this.nextSlots(slots, 3) : [], members, sessions };
+  }
+  // إضافات صفحة الطالب: الشهر المفتوح، وحضوره، ومواعيده الجاية
+  private studentExtra(id: string) {
+    const R = this.openRange();
+    const att = this.db.all(`select c.session_date, c.start_time, c.duration_hours, g.id gid, g.title, a.mode, coalesce(l.amount, 0) charged
+        from session_attendance a join class_sessions c on c.id = a.session_id join class_groups g on g.id = c.group_id left join ledger_entries l on l.id = a.ledger_entry_id
+        where a.student_id = ? and c.cancelled_at is null order by c.session_date desc, c.start_time desc limit 40`, id)
+      .map(r => ({ date: r.session_date, time: r.start_time, hours: r.duration_hours, group_id: r.gid, title: r.title, mode: r.mode, charged: QAR(r.charged) }));
+    const t = this.one(`select coalesce(sum(a.mode = 'live'), 0) live, coalesce(sum(a.mode = 'video'), 0) video, coalesce(sum(a.mode = 'absent'), 0) absent,
+        coalesce(sum(case when a.mode != 'absent' then c.duration_hours else 0 end), 0) hours
+        from session_attendance a join class_sessions c on c.id = a.session_id where a.student_id = ? and c.cancelled_at is null and c.session_date between ? and ?`, id, R.from, R.to);
+    const sum = (type: string) => this.one(`select coalesce(sum(amount), 0) v from ledger_entries where student_id = ? and occurred_on between ? and ? and entry_type ${type}`, id, R.from, R.to).v;
+    const gs = this.db.all(`select g.id, g.title, g.weekly_slots from group_members m join class_groups g on g.id = m.group_id where m.student_id = ? and m.left_on is null and g.is_active = 1`, id);
+    const next = gs.flatMap(g => this.nextSlots((JSON.parse(g.weekly_slots || '[]') as any[]).filter(x => x && x.day), 3).map(x => ({ ...x, title: g.title, group_id: g.id })))
+      .sort((x, y) => (x.date + x.time < y.date + y.time ? -1 : 1)).slice(0, 3);
+    return { month: { label: R.label, from: R.from, to: R.to, live: t.live, video: t.video, absent: t.absent, hours: t.hours, charged: QAR(sum("= 'charge'")), paid: QAR(sum("!= 'charge'")) },
+      attendance: att, next };
+  }
+
   billing_student(a: { p_student: string }) {
     const s = this.one('select * from students where id = ?', a.p_student);
     if (!s) fail('student_not_found');
     let run = 0;
     return {
-      ...this.studentOut(s),
+      ...this.studentOut(s), ...this.studentExtra(s.id),
       balance: QAR(this.one(`select coalesce(sum(case when entry_type = 'charge' then amount else -amount end), 0) v from ledger_entries where student_id = ?`, s.id).v),
       groups: this.db.all(`select m.*, g.title from group_members m join class_groups g on g.id = m.group_id where m.student_id = ? order by g.title`, s.id)
         .map(m => ({ group_id: m.group_id, student_id: m.student_id, attend_mode: m.attend_mode, rate_per_hour_override: QAR(m.rate_override),

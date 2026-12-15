@@ -3,13 +3,14 @@ accView = function () {
   const T = [['today', 'اليوم'], ['sched', 'الجدول'], ['log', 'تسجيل حصة'], ['quick', 'تسجيل سريع'], ['balances', 'المستحقات'], ['month', 'قفل الشهر'], ['groups', 'المجموعات'], ['bstudents', 'سجل الطلاب']];
   const body = { today: accToday, sched: accSched, log: accLog, quick: accQuick, groups: accGroups, bstudents: accStudents, month: accMonth, balances: accGroupBalances }[S.accTab] || accLog;
   if (S.bstu) return accStudentPage();
+  if (S.bgp && S.accTab === 'groups') return accGroupPage();
   if (S.bs && S.accTab === 'log') return body();
   return `<h2>الحسابات</h2><div class="acts" style="margin:0 0 12px">${T.map(([k, t]) =>
     `<button class="btn ${S.accTab === k ? '' : 'ghost'} sm" data-a="acctab" data-v="${k}">${t}</button>`).join('')}</div>${body()}`;
 };
 // ---------------------------------------------------------------- اليوم: حصص النهارده، واللي فات، وأرقام الشهر
 const loadBillingBase = loadBilling;
-loadBilling = async function () { await loadBillingBase(); S.dash = null; S.sch = null; };
+loadBilling = async function () { await loadBillingBase(); S.dash = null; S.sch = null; if (S.bgp) { try { S.bgp = await bGroupLoad(S.bgp.id); } catch { S.bgp = null; } } };
 // «لم تُعقد»: بتتشال من القايمة على المتصفح ده (مش في الحسابات)
 const dSkips = () => { try { return JSON.parse(localStorage.getItem('madar_dash_skip') || '{}'); } catch { return {}; } };
 async function dashLoad() {
@@ -130,6 +131,67 @@ Object.assign(A, {
   },
 });
 
+// ---------------------------------------------------------------- صفحة المجموعة: الأعضاء والسعر والمواعيد والحصص في مكان واحد
+const MODE_SHORT = { live: 'حضوري', video: 'فيديو', absent: 'غائب' };
+async function bGroupLoad(id) { const r = await sb.rpc('billing_group', { p_group: id }); if (r.error) throw new Error(r.error.message); return r.data; }
+const cntLine = x => [x.live ? `حضوري ${x.live}` : '', x.video ? `فيديو ${x.video}` : '', x.absent ? `غائب ${x.absent}` : ''].filter(Boolean).join(' · ') || '—';
+function accGroupPage() {
+  const P = S.bgp, g = S.bGroups.find(x => x.id === P.id);
+  if (!g) return `<div class="card mut">لم تُعثر على المجموعة.</div><div class="acts"><button class="btn ghost" data-a="bgpback">رجوع</button></div>`;
+  const sg = g.suggested_rate, act = P.members.filter(m => !m.left_on), left = P.members.filter(m => m.left_on);
+  const mem = m => `<div class="row" style="align-items:center;border-top:1px solid var(--line);padding:8px 0${m.left_on ? ';opacity:.6' : ''}">
+     <div><a href="#" data-a="bstu" data-v="${m.student_id}"><b>${esc(m.name)}</b></a>${m.left_on ? ' <span class="pill pending">خرج</span>' : ''}
+      <div class="mut">${g.delivery === 'video_only' ? 'فيديو' : MODE_SHORT[m.attend_mode]}${m.rate_override != null ? ` · سعر خاص ${money(m.rate_override)}` : ''} · هذا الشهر: ${esc(cntLine(m.month))}</div></div>
+     <div style="text-align:end;flex:none"><b class="${m.balance > 0 ? '' : 'approved'}">${money(m.balance)}</b><div class="mut">${m.balance < 0 ? 'رصيد له' : 'المطلوب'}</div></div></div>`;
+  return `<div class="row" style="align-items:center"><h3 style="margin:6px 0"><bdi>${esc(g.title)}</bdi>${g.is_active ? '' : ' <span class="pill pending">متوقفة</span>'}</h3><button class="btn ghost sm" data-a="bgpback">رجوع</button></div>
+  <div class="card"><div class="row"><div>
+     <div class="mut">${[g.university, g.professor, g.section].filter(Boolean).map(x => `<bdi>${esc(x)}</bdi>`).join(' · ') || 'بلا جامعة أو دكتور'}</div>
+     <div class="mut">${g.delivery === 'video_only' ? 'فيديو فقط' : 'حضوري'} · ${studAr(act.length)}${slotsAr(g) ? ' · ' + esc(slotsAr(g)) : ' · بلا مواعيد أسبوعية'}</div></div>
+     <div style="text-align:end;flex:none"><b>${money(g.default_rate_per_hour)}</b><div class="mut">للساعة</div></div></div>
+   ${g.is_active && sg != null && Number(sg) !== Number(g.default_rate_per_hour) ? `<div class="acts"><span class="pending">السعر المقترح ${money(sg)}</span><button class="btn ghost sm" data-a="bgrate" data-v="${g.id}">اعتماد للحصص القادمة</button></div>` : ''}
+   <div class="acts">${g.is_active ? `<button class="btn sm" data-a="bgplog" data-v="${g.id}">تسجيل حصة</button>` : ''}<button class="btn ghost sm" data-a="bgmem" data-v="${g.id}">الأعضاء</button><button class="btn ghost sm" data-a="bgedit" data-v="${g.id}">تعديل</button></div></div>
+  ${P.month.label ? `<h3 style="margin:14px 0 8px">${esc(P.month.label)} <span class="mut" style="font-weight:400;font-size:.85rem">(${esc(dShort(P.month.from))} – ${esc(dShort(P.month.to))})</span></h3>
+  <div class="dtiles"><div class="card"><div class="mut">الحصص</div><div class="dnum">${P.month.sessions}</div></div>
+   <div class="card"><div class="mut">الساعات</div><div class="dnum">${P.month.hours}</div></div>
+   <div class="card"><div class="mut">المطلوب من الحصص</div><div class="dnum">${money(P.month.billed)}</div></div></div>` : ''}
+  ${P.next.length ? `<div class="card"><b>المواعيد القادمة</b>${P.next.map(x => `<div class="mut">${esc(dDay(x.date))} ${esc(dTime(x.time))}</div>`).join('')}</div>` : ''}
+  <div class="card"><b>الأعضاء (${act.length})</b>${act.map(mem).join('') || '<div class="mut">لا يوجد أعضاء. أضفهم من «الأعضاء».</div>'}${left.length ? `<details><summary class="mut" style="margin-top:6px">من خرجوا (${left.length})</summary>${left.map(mem).join('')}</details>` : ''}</div>
+  <div class="card"><b>الحصص المسجّلة</b>
+   ${P.sessions.map(c => `<div class="row" style="align-items:center;border-top:1px solid var(--line);padding:8px 0"><div><b>${esc(dDay(c.date))}</b> <span class="mut">${esc(dTime(c.time))} · ${esc(hoursAr(c.hours))}</span>
+      <div class="mut">${c.recorded_only ? 'تسجيل فيديو فقط' : esc(cntLine(c))} · ${money(c.charged)}</div></div>
+      <button class="btn ghost sm" data-a="bgpedit" data-v="${c.id}">فتح</button></div>`).join('') || '<div class="mut">لا توجد حصص بعد.</div>'}
+   ${P.sessions.length >= 30 ? '<div class="mut">آخر 30 حصة.</div>' : ''}</div>
+  <div class="mut" style="margin:6px 2px">فيديوهات الحصص تُرفع من التطبيق، وتظهر لأعضاء المجموعة فقط.</div>`;
+}
+// ---------------------------------------------------------------- صفحة الطالب: الشهر، والمواعيد الجاية، والحضور، والمجموعات بروابط
+const accStudentPageCF = accStudentPage;
+accStudentPage = function () {
+  const s = S.bstu, M = s.month;
+  let h = accStudentPageCF();
+  const extra = `${M && M.label ? `<h3 style="margin:14px 0 8px">${esc(M.label)} <span class="mut" style="font-weight:400;font-size:.85rem">(${esc(dShort(M.from))} – ${esc(dShort(M.to))})</span></h3>
+   <div class="dtiles"><div class="card"><div class="mut">الحضور</div><div class="dnum" style="font-size:1.1rem">${esc(cntLine(M))}</div>${M.hours ? `<div class="mut">${esc(hoursAr(M.hours))}</div>` : ''}</div>
+    <div class="card"><div class="mut">الحصص هذا الشهر</div><div class="dnum">${money(M.charged)}</div></div>
+    <div class="card"><div class="mut">المدفوع هذا الشهر</div><div class="dnum">${money(M.paid)}</div></div></div>` : ''}
+   ${(s.next || []).length ? `<div class="card"><b>الحصص القادمة</b>${s.next.map(x => `<div class="mut">${esc(dDay(x.date))} ${esc(dTime(x.time))} · <bdi>${esc(x.title)}</bdi></div>`).join('')}</div>` : ''}
+   <div class="card"><b>المجموعات</b>${s.groups.map(g => `<div class="row" style="align-items:center;border-top:1px solid var(--line);padding:6px 0${g.left_on ? ';opacity:.6' : ''}">
+      <div><a href="#" data-a="bgpopen" data-v="${g.group_id}"><bdi>${esc(g.title)}</bdi></a>${g.left_on ? ' <span class="pill pending">خرج</span>' : ''}<div class="mut">${MODE_SHORT[g.attend_mode] || ''}${g.rate_per_hour_override != null ? ` · سعر خاص ${money(g.rate_per_hour_override)}` : ''}</div></div></div>`).join('') || '<div class="mut">ليس في أي مجموعة.</div>'}</div>
+   ${(s.attendance || []).length ? `<details class="card"><summary><b>سجل الحضور</b> <span class="mut">(آخر ${s.attendance.length})</span></summary>${s.attendance.map(x => `<div class="row" style="border-top:1px solid var(--line);padding:6px 0">
+      <div>${esc(dDay(x.date))} <span class="mut">· <bdi>${esc(x.title)}</bdi> · ${esc(hoursAr(x.hours))}</span></div><div style="flex:none">${MODE_SHORT[x.mode]} · ${money(x.charged)}</div></div>`).join('')}</details>` : ''}`;
+  // سطر المجموعات القديم بيتشال (بقى كارت بروابط)، والإضافات بعد كارت الرصيد
+  h = h.replace(/<div class="mut">المجموعات: [\s\S]*?<\/div>\s*(?=<h3>الكشوف)/, '');
+  return h.replace(/(data-a="bsted"[^>]*>تعديل البيانات<\/button><\/div><\/div>)/, '$1' + extra);
+};
+Object.assign(A, {
+  bgpopen(id) { return bTry(async () => { S.bgp = await bGroupLoad(id); S.bstu = null; S.bs = null; S.accTab = 'groups'; render(); window.scrollTo(0, 0); }); },
+  bgpback() { S.bgp = null; render(); window.scrollTo(0, 0); },
+  async bgplog(id) { S.accTab = 'log'; await A.bsnew(id); },
+  async bgpedit(id) { S.accTab = 'log'; await A.bsedit(id); },
+});
+// قايمة المجموعات: زرار «فتح» لكل مجموعة
+const accGroupsBase = accGroups;
+accGroups = function () { return accGroupsBase().replace(/<button class="btn ghost sm" data-a="bgmem" data-v="([^"]+)">/g, '<button class="btn sm" data-a="bgpopen" data-v="$1">فتح</button>$&'); };
+const acctabBase = A.acctab;
+A.acctab = function (v) { S.bgp = null; return acctabBase(v); };
 // ---------------------------------------------------------------- تسجيل سريع: طالب جديد (أو موجود) في مجموعة أو أكثر بحفظة واحدة
 S.qk = { pick: null, groups: {}, done: [] };
 function qkHits(name) {
