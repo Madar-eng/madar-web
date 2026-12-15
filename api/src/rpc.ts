@@ -1,0 +1,78 @@
+// النداءات المسموحة من لوحة الحسابات. أي اسم مش هنا = 404.
+// كل نداء جوه transaction واحدة، وكل نداء بيكتب بيتسجّل في audit_log في نفس الـ transaction (مين وإمتى وإيه).
+import { Billing, BillingError, type Db } from './billing.ts';
+import { SCHEMA, SCHEMA_VERSION } from './schema.ts';
+
+export interface TxDb extends Db { tx<T>(fn: () => T): T; }
+
+const READ: Record<string, (b: Billing, a: any) => unknown> = {
+  billing_groups: b => b.billing_groups(),
+  billing_roster: (b, a) => b.billing_roster(a),
+  billing_status: b => b.billing_status(),
+  billing_balances: b => b.billing_balances(),
+  billing_student: (b, a) => b.billing_student(a),
+  billing_link_suggestions: b => b.billing_link_suggestions(),
+  students_list: b => b.students_list(),
+  recent_sessions: (b, a) => b.recent_sessions(a?.limit),
+  session_attendance: (b, a) => b.session_attendance(a.session_id),
+  member_has_sessions: (b, a) => b.member_has_sessions(a.group_id, a.student_id),
+  closed_periods: (b, a) => b.closed_periods(a?.limit),
+};
+const WRITE: Record<string, (b: Billing, a: any) => unknown> = {
+  billing_month: (b, a) => b.billing_month(a),            // بيعمل الفترة لو مش موجودة
+  billing_save_session: (b, a) => b.billing_save_session(a),
+  billing_cancel_session: (b, a) => b.billing_cancel_session(a),
+  billing_record_payment: (b, a) => b.billing_record_payment(a),
+  billing_adjust: (b, a) => b.billing_adjust(a),
+  billing_close_period: (b, a) => b.billing_close_period(a),
+  billing_reopen_period: (b, a) => b.billing_reopen_period(a),
+  billing_mark_sent: (b, a) => b.billing_mark_sent(a),
+  admin_reverse_entry: (b, a) => b.admin_reverse_entry(a),
+  student_create: (b, a) => b.student_create(a),
+  student_update: (b, a) => b.student_update(a.id, a.values ?? {}),
+  group_create: (b, a) => b.group_create(a),
+  group_update: (b, a) => b.group_update(a.id, a.values ?? {}),
+  member_upsert: (b, a) => b.member_upsert(a),
+  member_update: (b, a) => b.member_update(a.group_id, a.student_id, a.values ?? {}),
+  member_delete: (b, a) => b.member_delete(a.group_id, a.student_id),
+};
+// staging بس: تاريخ «النهارده» وبداية الحسابات للتجربة
+const STAGING: Record<string, (db: Db, a: any) => unknown> = {
+  staging_set_clock: (db, a) => {
+    for (const d of [a.today, a.start_on]) if (d != null && !/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new BillingError('date_required');
+    db.run('update config set today_override = ?, start_on = coalesce(?, start_on) where id = 1', a.today ?? null, a.start_on ?? null);
+    return null;
+  },
+};
+
+export function migrate(db: TxDb) {
+  db.tx(() => {
+    for (const stmt of splitSql(SCHEMA)) db.run(stmt);
+    db.run("insert into meta (key, value) values ('schema_version', ?) on conflict (key) do update set value = excluded.value", String(SCHEMA_VERSION));
+  });
+}
+// بيقسم على «;» آخر السطر، ومن غير ما يقطع جوه trigger (begin … end;)
+function splitSql(sql: string): string[] {
+  const out: string[] = []; let cur = '', depth = 0;
+  for (const line of sql.split('\n')) {
+    cur += line + '\n';
+    if (/\bbegin\b/i.test(line) && /create trigger/i.test(cur)) depth = 1;
+    if (/\bend;\s*$/i.test(line)) depth = 0;
+    if (depth === 0 && /;\s*$/.test(line)) { out.push(cur.trim()); cur = ''; }
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+export function call(db: TxDb, actor: string, name: string, args: unknown, opts: { staging: boolean; now?: () => string }) {
+  const a = args && typeof args === 'object' ? args : {};
+  const b = new Billing(db, actor, opts.now);
+  if (READ[name]) return db.tx(() => READ[name](b, a));
+  const w = WRITE[name] ?? (opts.staging ? STAGING[name] && ((bb: Billing, x: any) => STAGING[name](db, x)) : undefined);
+  if (!w) throw new BillingError('not_found');
+  return db.tx(() => {
+    const r = w(b, a);
+    db.run('insert into audit_log (at, actor, action, data) values (?, ?, ?, ?)', (opts.now ?? (() => new Date().toISOString()))(), actor, name, JSON.stringify(a));
+    return r;
+  });
+}

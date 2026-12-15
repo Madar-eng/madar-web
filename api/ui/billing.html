@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1533">
+<meta name="robots" content="noindex">
+<title>مدار | الحسابات</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<!--ADMIN_STYLE-->
+</head>
+<body>
+<div id="app"></div><div id="modal"></div><div id="toast"></div>
+<!-- لوحة الحسابات على Cloudflare (المرحلة 1): نفس شاشات admin-billing.js وadmin-month.js، بتكلم /api بدل Supabase -->
+<script src="sb-shim.js"></script>
+<script src="billing-core.js"></script>
+<script src="admin-ledger.js"></script>
+<script src="admin-billing.js"></script>
+<script src="admin-month.js"></script>
+<script src="billing-cf.js"></script>
+</body>
+</html>

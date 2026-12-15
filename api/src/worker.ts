@@ -1,0 +1,110 @@
+// Worker الحسابات (المرحلة 1): لوحة الحسابات + /api، كله ورا Cloudflare Access ولإيميل أحمد بس.
+// الـ Worker مش بيعتمد على Access لوحده: بيتحقق من توقيع التوكن والـ aud والإيميل في كل طلب.
+// البيانات في Durable Object واحد (SQLite): كاتب واحد، وكل نداء transaction كاملة.
+import { DurableObject } from 'cloudflare:workers';
+import { type TxDb, migrate, call } from './rpc.ts';
+import { BillingError } from './billing.ts';
+import { verifyAccess } from './access.ts';
+
+export interface Env {
+  BILLING: DurableObjectNamespace<BillingDO>;
+  FILES: R2Bucket;               // الإيصالات والنسخ الاحتياطية
+  ASSETS: Fetcher;
+  ACCESS_TEAM: string;           // مثلًا madar.cloudflareaccess.com
+  ACCESS_AUD: string;            // Application Audience (AUD) Tag
+  ADMIN_EMAIL: string;
+  STAGING: string;               // "1" على staging بس
+  LOCAL_DEV?: string;            // .dev.vars بس
+}
+
+const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), {
+  status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+
+// ------------------------------------------------------------------ الـ Worker
+const RECEIPT_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'application/pdf': 'pdf' };
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    // wrangler dev على الجهاز بس: LOCAL_DEV جاي من .dev.vars (ما بيترفعش)، والعنوان localhost
+    const local = env.LOCAL_DEV === '1' && env.STAGING === '1' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1');
+    const email = local ? 'local@dev' : await verifyAccess(req, env);
+    if (!email) return new Response('غير مسموح', { status: 403 });
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
+    // طلبات الكتابة من نفس الموقع بس
+    if (req.method !== 'GET' && req.headers.get('origin') !== url.origin) return json({ error: 'forbidden' }, 403);
+
+    const rpc = /^\/api\/rpc\/([a-z_]+)$/.exec(url.pathname);
+    if (rpc && req.method === 'POST') {
+      const body = await req.text();
+      if (body.length > 200_000) return json({ error: 'too_large' }, 413);
+      const stub = env.BILLING.get(env.BILLING.idFromName('billing'));
+      return json(await stub.rpc(email, rpc[1], body ? JSON.parse(body) : {}));
+    }
+    // الإيصالات: رفع (بيرجّع المسار) وفتح
+    if (url.pathname === '/api/receipts' && req.method === 'POST') {
+      const type = (req.headers.get('content-type') ?? '').split(';')[0].trim();
+      const student = url.searchParams.get('student') ?? '';
+      if (!RECEIPT_TYPES[type] || !/^[0-9a-f-]{36}$/.test(student)) return json({ error: 'bad_file' }, 400);
+      const len = Number(req.headers.get('content-length') ?? 0);
+      if (!len || len > 10 * 1024 * 1024) return json({ error: 'too_large' }, 413);
+      const path = `receipts/${student}/${crypto.randomUUID()}.${RECEIPT_TYPES[type]}`;
+      await env.FILES.put(path, req.body, { httpMetadata: { contentType: type } });
+      return json({ path });
+    }
+    const rec = /^\/api\/(receipts\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:jpg|png|webp|heic|pdf))$/.exec(url.pathname);
+    if (rec && req.method === 'GET') {
+      const o = await env.FILES.get(rec[1]);
+      if (!o) return new Response('غير موجود', { status: 404 });
+      return new Response(o.body, { headers: { 'content-type': o.httpMetadata?.contentType ?? 'application/octet-stream', 'cache-control': 'private, no-store' } });
+    }
+    return json({ error: 'not_found' }, 404);
+  },
+
+  // نسخة كل ليلة على R2 (3 الصبح بتوقيت قطر)، ونحتفظ بآخر 90 يوم
+  async scheduled(_c: ScheduledController, env: Env): Promise<void> {
+    const stub = env.BILLING.get(env.BILLING.idFromName('billing'));
+    const dump = await stub.dump();
+    const day = new Date().toISOString().slice(0, 10);
+    await env.FILES.put(`backups/billing-${day}.json`, dump, { httpMetadata: { contentType: 'application/json' } });
+    const old = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
+    const pre = 'backups/billing-';
+    const list = await env.FILES.list({ prefix: pre });
+    const del = list.objects.map(o => o.key).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k.slice(pre.length, pre.length + 10)) && k.slice(pre.length, pre.length + 10) < old);
+    if (del.length) await env.FILES.delete(del);
+    console.log('backup', day, dump.length, 'deleted', del.length);
+  },
+};
+
+// ------------------------------------------------------------------ قاعدة البيانات
+export class BillingDO extends DurableObject<Env> {
+  private db: TxDb;
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    const sql = ctx.storage.sql;
+    this.db = {
+      all: (q, ...a) => sql.exec(q, ...a).toArray(),
+      run: (q, ...a) => { sql.exec(q, ...a); },
+      tx: fn => ctx.storage.transactionSync(fn),
+    };
+    ctx.blockConcurrencyWhile(async () => migrate(this.db));
+  }
+  async rpc(actor: string, name: string, args: unknown) {
+    try { return { data: call(this.db, actor, name, args, { staging: this.env.STAGING === '1' }) }; }
+    catch (e) {
+      if (e instanceof BillingError) return { error: e.code };
+      const m = e instanceof Error ? e.message : String(e);
+      // قيود SQLite (check / unique / immutable) = خطأ معروف، وأي حاجة تانية = internal
+      const k = /ledger_immutable|audit_immutable/.exec(m)?.[0] ?? (/constraint/i.test(m) ? 'constraint' : 'internal');
+      console.error('rpc', name, m);
+      return { error: k };
+    }
+  }
+  async dump(): Promise<string> {
+    const out: Record<string, unknown[]> = {};
+    for (const { name } of this.db.all("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name not like '_cf_%'")) {
+      out[name] = this.db.all(`select * from "${name}"`);
+    }
+    return JSON.stringify({ at: new Date().toISOString(), tables: out });
+  }
+}
