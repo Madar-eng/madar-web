@@ -397,10 +397,13 @@ export class Billing {
     for (const l of st.adjustment_lines) out.push(`▪️ ${l.note ?? 'تسوية'}: ${R}${rial(l.amount)}`);
     if (!st.lines.length && !st.adjustment_lines.length) out.push('لا توجد حصص هذا الشهر.');
     out.push(bar);
-    out.push(`مجموع الشهر: ${R}${rial(st.charges + st.adjustments)}`);
-    if (st.opening !== 0) out.push(`${st.opening < 0 ? 'رصيد سابق لكم' : 'الرصيد السابق'}: ${R}${rial(Math.abs(st.opening))}`);
+    // أحمد (16 ديسمبر): «إجمالي شهر نوفمبر» ثم «المتبقي من شهر أكتوبر» ثم «الإجمالي»
+    const mi = MONTHS.indexOf(label.split(' ')[0]), mon = mi < 0 ? 'الشهر' : 'شهر ' + MONTHS[mi], prev = mi < 0 ? 'الشهر السابق' : 'شهر ' + MONTHS[(mi + 11) % 12];
+    out.push(`إجمالي ${mon}: ${R}${rial(st.charges + st.adjustments)}`);
+    if (st.opening > 0) out.push(`المتبقي من ${prev}: ${R}${rial(st.opening)}`);
+    if (st.opening < 0) out.push(`رصيد لكم من ${prev}: ${R}${rial(-st.opening)}`);
     if (st.payments !== 0) out.push(`المدفوع: ${R}${rial(st.payments)}`);
-    out.push(st.closing < 0 ? `*الرصيد لصالحكم: ${R}${rial(-st.closing)}*` : `*المطلوب: ${R}${rial(st.closing)}*`);
+    out.push(st.closing < 0 ? `*الرصيد لصالحكم: ${R}${rial(-st.closing)}*` : `*الإجمالي: ${R}${rial(st.closing)}*`);
     if (st.closing > 0) out.push('', PAY_LINE);
     out.push('', `_${MSG_FOOTER}_`);
     return out.join('\n');
