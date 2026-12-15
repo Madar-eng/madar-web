@@ -387,24 +387,25 @@ export class Billing {
   // وتحت المجموع والمدفوع والمطلوب، وطريقة الدفع. نص عادي بعلامات واتساب (*عريض*)، والسطور اللي بتبدأ برقم قبلها RLM عشان تفضل يمين لشمال.
   message(name: string, label: string, st: ReturnType<Billing['statement']>): string {
     const R = '\u200F', rial = (c: number) => (c < 0 ? '\u2066' + qarText(c) + '\u2069' : qarText(c)) + ' ريال', bar = '━━━━━━━━━━━━';
-    const out = ['السلام عليكم ورحمة الله،', `*كشف حساب ${label}*`, `*الطالب:* ${name}`, bar];
+    const out = ['السلام عليكم ورحمة الله،', `🤖 *مدار | كشف حساب ${label}*`, `👤 *${name}*`, bar];
     for (const l of st.lines) {
       const tag = l.tag === 'absent' ? ' (غياب محسوب)' : l.tag === 'video' ? ' (فيديو)' : '';
-      out.push(`▪️ *${l.group}*${tag}`);
+      out.push(`${l.tag === 'video' ? '🎥' : '📚'} *${l.group}*${tag}`);
       out.push(`${R}${qarText(Math.round(l.hours * 100))} ${Number.isInteger(l.hours) && l.hours >= 3 && l.hours <= 10 ? 'ساعات' : 'ساعة'} × ${qarText(l.rate)}`
         + (l.discount > 0 ? ` (خصم ${l.discount}%)` : '') + ` = *${rial(l.amount)}*`);
     }
-    for (const l of st.adjustment_lines) out.push(`▪️ ${l.note ?? 'تسوية'}: ${R}${rial(l.amount)}`);
+    for (const l of st.adjustment_lines) out.push(`${l.amount < 0 ? '➖' : '➕'} ${l.note ?? 'تسوية'}: ${R}${rial(l.amount)}`);
     if (!st.lines.length && !st.adjustment_lines.length) out.push('لا توجد حصص هذا الشهر.');
     out.push(bar);
     // أحمد (16 ديسمبر): «إجمالي شهر نوفمبر» ثم «المتبقي من شهر أكتوبر» ثم «الإجمالي»
     const mi = MONTHS.indexOf(label.split(' ')[0]), mon = mi < 0 ? 'الشهر' : 'شهر ' + MONTHS[mi], prev = mi < 0 ? 'الشهر السابق' : 'شهر ' + MONTHS[(mi + 11) % 12];
-    out.push(`إجمالي ${mon}: ${R}${rial(st.charges + st.adjustments)}`);
-    if (st.opening > 0) out.push(`المتبقي من ${prev}: ${R}${rial(st.opening)}`);
-    if (st.opening < 0) out.push(`رصيد لكم من ${prev}: ${R}${rial(-st.opening)}`);
-    if (st.payments !== 0) out.push(`المدفوع: ${R}${rial(st.payments)}`);
-    out.push(st.closing < 0 ? `*الرصيد لصالحكم: ${R}${rial(-st.closing)}*` : `*الإجمالي: ${R}${rial(st.closing)}*`);
-    if (st.closing > 0) out.push('', PAY_LINE);
+    out.push(`🧾 إجمالي ${mon}: ${R}${rial(st.charges + st.adjustments)}`);
+    if (st.opening > 0) out.push(`⏳ المتبقي من ${prev}: ${R}${rial(st.opening)}`);
+    if (st.opening < 0) out.push(`💚 رصيد لكم من ${prev}: ${R}${rial(-st.opening)}`);
+    if (st.payments !== 0) out.push(`✅ المدفوع: ${R}${rial(st.payments)}`);
+    if (st.closing > 0) out.push(`💰 *الإجمالي المطلوب: ${R}${rial(st.closing)}*`, '', `💳 ${PAY_LINE}`);
+    else if (st.closing < 0) out.push(`💚 *الرصيد لصالحكم: ${R}${rial(-st.closing)}*`);
+    else out.push('✅ تم السداد بالكامل، شكرًا لك.');
     out.push('', `_${MSG_FOOTER}_`);
     return out.join('\n');
   }
