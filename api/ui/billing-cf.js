@@ -1,7 +1,7 @@
 // التشغيل على Cloudflare: نفس accView بتاعة admin-ledger.js بأقسام الحسابات الخمسة بس (من غير اشتراكات التطبيق).
 accView = function () {
-  const T = [['today', 'اليوم'], ['log', 'تسجيل حصة'], ['quick', 'تسجيل سريع'], ['balances', 'المستحقات'], ['month', 'قفل الشهر'], ['groups', 'المجموعات'], ['bstudents', 'سجل الطلاب']];
-  const body = { today: accToday, log: accLog, quick: accQuick, groups: accGroups, bstudents: accStudents, month: accMonth, balances: accGroupBalances }[S.accTab] || accLog;
+  const T = [['today', 'اليوم'], ['sched', 'الجدول'], ['log', 'تسجيل حصة'], ['quick', 'تسجيل سريع'], ['balances', 'المستحقات'], ['month', 'قفل الشهر'], ['groups', 'المجموعات'], ['bstudents', 'سجل الطلاب']];
+  const body = { today: accToday, sched: accSched, log: accLog, quick: accQuick, groups: accGroups, bstudents: accStudents, month: accMonth, balances: accGroupBalances }[S.accTab] || accLog;
   if (S.bstu) return accStudentPage();
   if (S.bs && S.accTab === 'log') return body();
   return `<h2>الحسابات</h2><div class="acts" style="margin:0 0 12px">${T.map(([k, t]) =>
@@ -9,7 +9,7 @@ accView = function () {
 };
 // ---------------------------------------------------------------- اليوم: حصص النهارده، واللي فات، وأرقام الشهر
 const loadBillingBase = loadBilling;
-loadBilling = async function () { await loadBillingBase(); S.dash = null; };
+loadBilling = async function () { await loadBillingBase(); S.dash = null; S.sch = null; };
 // «لم تُعقد»: بتتشال من القايمة على المتصفح ده (مش في الحسابات)
 const dSkips = () => { try { return JSON.parse(localStorage.getItem('madar_dash_skip') || '{}'); } catch { return {}; } };
 async function dashLoad() {
@@ -83,6 +83,52 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .dbar:hover::after,.dbar:focus::after{content:attr(data-tip);position:absolute;bottom:100%;background:var(--ink);color:var(--paper);font-size:.75rem;padding:4px 8px;border-radius:6px;white-space:nowrap;z-index:2;direction:rtl}
 .dtab{width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums}.dtab th,.dtab td{text-align:start;padding:6px 4px;border-top:1px solid var(--line)}.dtab th{color:var(--mut);font-weight:500}
 </style>`);
+
+// ---------------------------------------------------------------- الجدول: الأسبوع من المواعيد، والتنبيهات، ورابط التقويم
+const pTime = m => dTime(String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'));
+async function schedLoad() {
+  if (S.schBusy) return; S.schBusy = true;
+  try {
+    const [a, b] = await Promise.all([sb.rpc('schedule', { p_from: S.schFrom || null }), sb.rpc('calendar_info')]);
+    if (a.error) throw new Error(a.error.message); if (b.error) throw new Error(b.error.message);
+    S.sch = a.data; S.calUrl = b.data.url; S.schErr = null;
+  } catch (e) { S.schErr = lerr(e.message); }
+  S.schBusy = false; if (S.accTab === 'sched' && !S.bs && !S.bstu) render();
+}
+function accSched() {
+  const D = S.sch;
+  if (!D) { if (!S.schErr) schedLoad(); return `${bNotice()}<div class="card mut">${S.schErr ? esc(S.schErr) : 'جارٍ التحميل…'}</div>`; }
+  const empty = D.days.every(d => !d.sessions.length);
+  return `${bNotice()}<div class="row" style="align-items:center"><h3 style="margin:4px 0 8px">جدول الأسبوع</h3>
+    <div class="acts" style="margin:0"><button class="btn ghost sm" data-a="schweek" data-v="-7">السابق</button><button class="btn ghost sm" data-a="schweek" data-v="0">هذا الأسبوع</button><button class="btn ghost sm" data-a="schweek" data-v="7">التالي</button></div></div>
+  ${D.warnings ? `<div class="card" style="border-color:var(--amber)"><b>⚠ ${esc(arCount(D.warnings, 'تنبيه', 'تنبيهان', 'تنبيهات', 'تنبيهًا'))} في هذا الأسبوع</b><div class="mut">حصص متقاربة أقل من نصف ساعة، أو داخلة على وقت صلاة. مواعيد الصلاة تقريبية (±2 دقيقة) للدوحة.</div></div>` : ''}
+  ${empty ? '<div class="card mut">لا توجد مواعيد أسبوعية بعد. أضف المواعيد من «المجموعات» ← «تعديل».</div>' : ''}
+  ${D.days.map(d => `<div class="card"><div class="row" style="align-items:baseline"><b>${esc(dDay(d.date))}</b>
+     <span class="mut" style="font-size:.8rem">الظهر ${esc(pTime(d.prayers.dhuhr))} · العصر ${esc(pTime(d.prayers.asr))} · المغرب ${esc(pTime(d.prayers.maghrib))} · العشاء ${esc(pTime(d.prayers.isha))}</span></div>
+     ${d.sessions.length ? d.sessions.map(x => `<div class="row" style="align-items:center;border-top:1px solid var(--line);padding:8px 0">
+       <div><b><bdi>${esc(x.title)}</bdi></b><div class="mut">${esc(dTime(x.time))} – ${esc(dTime(x.end))} (${esc(hoursAr(x.hours))})</div>
+       ${x.warnings.map(w => `<div class="pending" style="font-size:.85rem">⚠ <bdi>${esc(w)}</bdi></div>`).join('')}</div>
+       ${x.recorded ? '<span class="ok">✓ سُجّلت</span>' : d.date <= (S.dash?.today || D.from) && d.date >= (S.dash?.start_on || '') ? `<button class="btn ghost sm" data-a="dashrec" data-v="${x.group_id}|${d.date}">سجّل الحصة</button>` : ''}</div>`).join('')
+       : '<div class="mut">لا توجد حصص.</div>'}</div>`).join('')}
+  <div class="card"><b>الجدول في Google Calendar</b>
+   <div class="mut">رابط سري يُضاف مرة واحدة إلى تقويمك ويتحدّث وحده. فيه اسم المجموعة وموعدها فقط، بلا أسماء طلاب. من يعرف الرابط يرى المواعيد، فلا تشاركه. وإذا انتشر، أنشئ رابطًا جديدًا فيتوقف القديم.</div>
+   ${S.calUrl ? `<input readonly dir="ltr" value="${esc(S.calUrl)}" style="margin-top:8px" onclick="this.select()">
+     <div class="acts"><button class="btn sm" data-a="calcopy">نسخ الرابط</button><button class="btn ghost sm" data-a="calreset">رابط جديد (يتوقف القديم)</button></div>
+     <ol class="mut" style="margin:6px 0 0;padding-inline-start:18px;line-height:1.9">
+      <li>افتح <bdi dir="ltr">calendar.google.com</bdi> من الكمبيوتر (لا يمكن ذلك من تطبيق الموبايل).</li>
+      <li>بجانب «تقاويم أخرى» (Other calendars) اضغط <b>+</b> ثم «من عنوان URL» (From URL).</li>
+      <li>الصق الرابط ثم «إضافة تقويم» (Add calendar).</li>
+      <li>يظهر التقويم «مدار: الحصص» على الموبايل والكمبيوتر. يحدّثه Google كل بضع ساعات، فقد يتأخر التعديل الجديد.</li></ol>`
+   : '<div class="acts"><button class="btn sm" data-a="calreset">إنشاء الرابط</button></div>'}</div>`;
+}
+Object.assign(A, {
+  schweek(v) { const n = Number(v); const base = S.sch?.from || S.dash?.today; S.schFrom = n && base ? (() => { const d = new Date(base + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); })() : null; S.sch = null; render(); },
+  async calcopy() { try { await navigator.clipboard.writeText(S.calUrl); toast('نُسخ الرابط.'); } catch { toast('انسخ الرابط من الحقل.'); } },
+  async calreset() {
+    if (S.calUrl && !confirm('سيتوقف الرابط القديم، وستحتاج إلى إضافة الرابط الجديد في Google Calendar. متابعة؟')) return;
+    try { const r = await sb.rpc('calendar_reset'); if (r.error) throw new Error(r.error.message); S.calUrl = r.data.url; render(); toast(S.calUrl ? 'أُنشئ الرابط.' : 'تعذّر إنشاء الرابط.'); } catch (e) { toast(lerr(e.message)); }
+  },
+});
 
 // ---------------------------------------------------------------- تسجيل سريع: طالب جديد (أو موجود) في مجموعة أو أكثر بحفظة واحدة
 S.qk = { pick: null, groups: {}, done: [] };

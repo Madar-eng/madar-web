@@ -10,6 +10,8 @@ const READ: Record<string, (b: Billing, a: any) => unknown> = {
   billing_roster: (b, a) => b.billing_roster(a),
   billing_status: b => b.billing_status(),
   dashboard: b => b.dashboard(),
+  schedule: (b, a) => b.schedule(a),
+  calendar_info: b => b.calendar_info(),
   billing_balances: b => b.billing_balances(),
   billing_student: (b, a) => b.billing_student(a),
   billing_link_suggestions: b => b.billing_link_suggestions(),
@@ -20,6 +22,7 @@ const READ: Record<string, (b: Billing, a: any) => unknown> = {
   closed_periods: (b, a) => b.closed_periods(a?.limit),
 };
 const WRITE: Record<string, (b: Billing, a: any) => unknown> = {
+  calendar_reset: b => b.calendar_reset(),
   billing_month: (b, a) => b.billing_month(a),            // بيعمل الفترة لو مش موجودة
   billing_save_session: (b, a) => b.billing_save_session(a),
   billing_cancel_session: (b, a) => b.billing_cancel_session(a),

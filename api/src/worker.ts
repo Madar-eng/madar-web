@@ -3,7 +3,7 @@
 // البيانات في Durable Object واحد (SQLite): كاتب واحد، وكل نداء transaction كاملة.
 import { DurableObject } from 'cloudflare:workers';
 import { type TxDb, migrate, call } from './rpc.ts';
-import { BillingError } from './billing.ts';
+import { Billing, BillingError } from './billing.ts';
 import { verifyAccess } from './access.ts';
 
 export interface Env {
@@ -13,7 +13,8 @@ export interface Env {
   ACCESS_TEAM: string;           // مثلًا madar.cloudflareaccess.com
   ACCESS_AUD: string;            // Application Audience (AUD) Tag
   ADMIN_EMAIL: string;
-  STAGING: string;               // "1" على staging بس
+  STAGING: string;
+  CAL_HOST?: string;              // عنوان رابط التقويم (من غير Access)               // "1" على staging بس
   LOCAL_DEV?: string;            // .dev.vars بس
 }
 
@@ -28,6 +29,14 @@ export default {
     const url = new URL(req.url);
     // wrangler dev على الجهاز بس: LOCAL_DEV جاي من .dev.vars (ما بيترفعش)، والعنوان localhost
     const local = env.LOCAL_DEV === '1' && env.STAGING === '1' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1');
+    // رابط التقويم: على عنوانه لوحده (من غير Access عشان Google يقدر يقراه)، وبالتوكن السري بس. أي حاجة تانية على العنوان ده = 404.
+    const cal = /^\/cal\/([0-9a-f]{64})\.ics$/.exec(url.pathname);
+    if ((env.CAL_HOST && url.host === env.CAL_HOST) || (local && cal)) {
+      if (!cal || req.method !== 'GET') return new Response('Not found', { status: 404 });
+      const ics = await env.BILLING.get(env.BILLING.idFromName('billing')).calendarIcs(cal[1]);
+      if (!ics) return new Response('Not found', { status: 404 });
+      return new Response(ics, { headers: { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'private, max-age=300', 'x-robots-tag': 'noindex' } });
+    }
     const email = local ? 'local@dev' : await verifyAccess(req, env);
     if (!email) return new Response('غير مسموح', { status: 403 });
     // صفحة إدخال التجربة وأمر المسح على staging بس
@@ -42,7 +51,13 @@ export default {
       const body = await req.text();
       if (body.length > 200_000) return json({ error: 'too_large' }, 413);
       const stub = env.BILLING.get(env.BILLING.idFromName('billing'));
-      return json(await stub.rpc(email, rpc[1], body ? JSON.parse(body) : {}));
+      const out: any = await stub.rpc(email, rpc[1], body ? JSON.parse(body) : {});
+      if ((rpc[1] === 'calendar_info' || rpc[1] === 'calendar_reset') && out.data) {
+        const host = env.CAL_HOST || (local ? url.host : '');
+        out.data.url = out.data.token && host ? `${local ? 'http' : 'https'}://${host}/cal/${out.data.token}.ics` : null;
+        delete out.data.token;
+      }
+      return json(out);
     }
     // staging: مسح كل بيانات الحسابات (عشان نعيد التجربة من الأول). الإيصالات والنسخ في R2 زي ما هي.
     if (url.pathname === '/api/staging/wipe' && req.method === 'POST') {
@@ -159,6 +174,7 @@ export class BillingDO extends DurableObject<Env> {
     console.log('restore by', actor, JSON.stringify(counts));
     return { data: counts };
   }
+  async calendarIcs(token: string) { return new Billing(this.db, 'calendar').calendarIcs(token); }
   async dump(): Promise<string> {
     const out: Record<string, unknown[]> = {};
     for (const { name } of this.db.all("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name not like '_cf_%'")) {

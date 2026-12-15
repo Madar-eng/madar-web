@@ -1,3 +1,4 @@
+import { prayerTimes } from './prayer.ts';
 // قواعد حسابات المجموعات: نقل حرفي لـ backend/014_group_billing.sql على SQLite.
 // كل دالة عامة هنا = دالة 014 بنفس الاسم والمدخلات والمخرجات (بالريال)، عشان شاشات الحسابات الحالية تشتغل زي ما هي.
 // الفلوس جوه بالدرهم (أرقام صحيحة)، وبتتحوّل لريال على الحدود بس.
@@ -492,6 +493,82 @@ export class Billing {
         group_ids: this.db.all('select group_id from group_members where student_id = ?', b.student_id).map(x => x.group_id) };
     }).sort((x, y) => (y.balance! - x.balance!) || nameCmp(x.name, y.name));
   }
+  // جدول الأسبوع من المواعيد الأسبوعية: لكل يوم الحصص ومدتها (آخر حصة متسجلة للمجموعة، وإلا ساعتين)،
+  // ومواعيد الصلاة، والتنبيهات: حصتين أقل من نص ساعة بين بعض، أو حصة داخلة على وقت صلاة.
+  private slotHours(gid: string): number {
+    return this.one('select duration_hours h from class_sessions where group_id = ? and cancelled_at is null order by session_date desc, created_at desc limit 1', gid)?.h ?? 2;
+  }
+  weekSlots() {
+    return this.db.all('select id, title, delivery, weekly_slots from class_groups where is_active = 1').flatMap(g =>
+      (JSON.parse(g.weekly_slots || '[]') as any[]).filter(x => x && x.day && /^\d{2}:\d{2}$/.test(x.time || ''))
+        .map(x => ({ group_id: g.id as string, title: g.title as string, day: x.day as string, time: x.time as string, hours: this.slotHours(g.id) })));
+  }
+  schedule(a: { p_from?: string | null } = {}) {
+    const from = a.p_from && isDate(a.p_from) ? a.p_from : this.today();
+    const slots = this.weekSlots();
+    const keys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+    const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    const PR: [string, string][] = [['dhuhr', 'الظهر'], ['asr', 'العصر'], ['maghrib', 'المغرب'], ['isha', 'العشاء']];
+    const days = [];
+    for (let i = 0; i < 7; i++) {
+      const date = addDays(from, i), key = keys[new Date(date + 'T00:00:00Z').getUTCDay()];
+      const pr = prayerTimes(date);
+      const list = slots.filter(x => x.day === key).map(x => ({ ...x, start: toMin(x.time), end: toMin(x.time) + Math.round(x.hours * 60), warnings: [] as string[] }))
+        .sort((x, y) => x.start - y.start);
+      for (let j = 1; j < list.length; j++) {
+        const p = list[j - 1], c = list[j], gap = c.start - p.end;
+        if (gap < 30) {
+          const mins = gap === 0 ? 'دون استراحة' : `بـ ${gap === 1 ? 'دقيقة واحدة' : gap === 2 ? 'دقيقتين' : gap <= 10 ? gap + ' دقائق' : gap + ' دقيقة'} فقط`;
+          c.warnings.push(gap < 0 ? `متداخلة مع ${p.title}` : `بعد ${p.title} ${mins}`);
+          p.warnings.push(gap < 0 ? `متداخلة مع ${c.title}` : `قبل ${c.title} ${mins}`);
+        }
+      }
+      for (const x of list) for (const [k, n] of PR) {
+        const t = (pr as any)[k] as number;
+        if (x.start < t + 15 && x.end > t) x.warnings.push(`داخلة على صلاة ${n}`);
+      }
+      days.push({ date, day: key, prayers: pr, sessions: list.map(x => ({ group_id: x.group_id, title: x.title, time: x.time, hours: x.hours,
+        end: String(Math.floor(x.end / 60) % 24).padStart(2, '0') + ':' + String(x.end % 60).padStart(2, '0'), warnings: x.warnings,
+        recorded: !!this.one('select 1 x from class_sessions where group_id = ? and session_date = ? and cancelled_at is null', x.group_id, date) })) });
+    }
+    return { from, days, warnings: days.reduce((t, d) => t + d.sessions.filter(s => s.warnings.length).length, 0) };
+  }
+
+  // ---------------------------------------------------------------- رابط التقويم (iCal): سري، ومفيهوش أسماء طلبة
+  calendar_info() {
+    return { token: this.one("select value from meta where key = 'cal_token'")?.value ?? null };
+  }
+  calendar_reset() {
+    const t = (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, '');
+    this.db.run("insert into meta (key, value) values ('cal_token', ?) on conflict (key) do update set value = excluded.value", t);
+    return { token: t };
+  }
+  calendarIcs(token: string): string | null {
+    const want = this.one("select value from meta where key = 'cal_token'")?.value as string | undefined;
+    if (!want || typeof token !== 'string' || token.length !== want.length) return null;
+    let diff = 0; for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ token.charCodeAt(i);
+    if (diff) return null;
+    const keys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+    const start = this.startOn(), now = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+    const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Madar Eng//Schedule//AR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+      'X-WR-CALNAME:' + esc('مدار: الحصص'), 'X-WR-TIMEZONE:Asia/Qatar', 'REFRESH-INTERVAL;VALUE=DURATION:PT6H', 'X-PUBLISHED-TTL:PT6H'];
+    for (const s of this.weekSlots()) {
+      let d = start; for (let i = 0; i < 7 && keys[new Date(d + 'T00:00:00Z').getUTCDay()] !== s.day; i++) d = addDays(d, 1);
+      // قطر +3 طول السنة (مفيش توقيت صيفي)، فبنكتب الوقت UTC
+      const utc = new Date(Date.parse(`${d}T${s.time}:00+03:00`)).toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+      const mins = Math.round(s.hours * 60);
+      lines.push('BEGIN:VEVENT', `UID:${s.group_id}-${s.day}-${s.time.replace(':', '')}@madareng.net`, 'DTSTAMP:' + now, 'DTSTART:' + utc,
+        `DURATION:PT${Math.floor(mins / 60)}H${mins % 60}M`, 'RRULE:FREQ=WEEKLY', 'SUMMARY:' + esc(s.title), 'TRANSP:OPAQUE', 'END:VEVENT');
+    }
+    lines.push('END:VCALENDAR');
+    // سطور iCal ما تزيدش عن 75 بايت
+    const fold = (l: string) => { const out: string[] = []; let cur = '', n = 0;
+      for (const ch of l) { const b = new TextEncoder().encode(ch).length; if (n + b > (out.length ? 74 : 75)) { out.push(cur); cur = ''; n = 0; } cur += ch; n += b; }
+      out.push(cur); return out.join('\r\n '); };
+    return lines.map(fold).join('\r\n') + '\r\n';
+  }
+
   // صفحة «اليوم»: حصص النهارده من المواعيد الأسبوعية، والحصص اللي فاتت ولسه ما اتسجلتش، وأرقام الشهر والرسوم
   dashboard() {
     const d = this.today(), start = this.startOn();
