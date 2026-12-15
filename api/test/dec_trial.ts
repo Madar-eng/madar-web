@@ -26,12 +26,12 @@ if (process.argv[3]) {
   let diff = 0;
   for (const p of pg) {
     const r = month.rows.find((x: any) => x.student_id === p.student_id);
-    const same = r && r.closing === Number(p.closing) && r.message === p.message
+    const same = r && r.closing === Number(p.closing)   // نص الرسالة اتغيّر على Cloudflare (شكل الجدول، 16 ديسمبر)، فبنقارن الأرقام والسطور بس
       && norm(r.lines.map((l: any) => ({ ...l, hours: l.hours }))) === norm(p.lines.map((l: any) => ({ group: l.group, tag: l.tag, hours: Number(l.hours), rate: Number(l.rate), discount: l.discount, amount: Number(l.amount) })))
       && norm(r.adjustment_lines) === norm(p.adjustment_lines.map((l: any) => ({ note: l.note, amount: Number(l.amount) })));
     if (!same) diff++;
   }
   if (diff || pg.length !== month.rows.length) { console.error(`❌ ${diff} كشف مختلف عن Supabase (من ${pg.length})`); process.exit(1); }
-  console.log(`✅ الـ ${pg.length} كشف ورسالة الواتساب مطابقين لنسخة Supabase حرف بحرف`);
+  console.log(`✅ الـ ${pg.length} كشف مطابقين لنسخة Supabase (الأرقام وكل السطور)`);
 }
 console.log(`✅ ديسمبر على النسخة الجديدة = ${month.totals.closing} (حصص ${month.totals.charges} + تسويات ${month.totals.adjustments})، والـ ${want.size} طالب مطابقين`);

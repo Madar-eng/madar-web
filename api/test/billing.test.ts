@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness } from './nodedb.ts';
 import { suggestRate, Billing } from '../src/billing.ts';
+const MSG1 = 'السلام عليكم ورحمة الله،\n*كشف حساب يناير 2027*\n*الطالب:* أحمد علي\n━━━━━━━━━━━━\n▪️ *Heat B1*\n\u200F1.5 ساعة × 150 = *225 ريال*\n▪️ خصم: \u200F\u2066-25\u2069 ريال\n━━━━━━━━━━━━\nمجموع الشهر: \u200F200 ريال\nالمدفوع: \u200F100 ريال\n*المطلوب: \u200F100 ريال*\n\nالتحويل عبر فورًا: *أحمد عقل*';
 
 test('حسابات المجموعات: نفس 014', () => {
   const { db, rpc, fails, today, st, gr, se, bal } = harness();
@@ -99,8 +100,9 @@ test('حسابات المجموعات: نفس 014', () => {
   ok((rpc('billing_status') as any).due, 'يوم 27: التذكير شغال');
   const closed: any = rpc('billing_close_period', { p_period: p1 });
   ok(closed.totals.closing === 550 && closed.totals.payments === 100 && closed.totals.adjustments === -25, 'إجماليات الشهر');
+  if (process.env.SHOW_MSG) console.log(closed.rows.find((r: any) => r.student_id === st(1)).message);
   ok(closed.rows.find((r: any) => r.student_id === st(1)).message
-    === 'السلام عليكم يا أحمد علي، حساب شهر يناير 2027:\n• Heat B1: 1.5 ساعة × 150 = 225\n• خصم: -25\nالباقي من قبل: 0\nالمدفوع: 100\nالمطلوب: 100 ريال', 'نص رسالة الواتساب');
+    === MSG1, 'نص رسالة الواتساب');
   ok(fails('billing_save_session', { p_session: se(1), p_group: gr(1), p_date: '2027-01-05', p_hours: 1, p_rows: [] }, 'period_closed')
     && fails('billing_cancel_session', { p_session: se(1), p_reason: 'x' }, 'period_closed'), 'بعد القفل: مفيش تعديل للحصص');
   rpc('billing_record_payment', { p_id: se(93), p_student: st(3), p_amount: 50, p_method: 'fawran' });

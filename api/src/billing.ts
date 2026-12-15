@@ -45,6 +45,9 @@ export function normalizePhone(p: unknown): string | null {
 const phoneValid = (p: string) => /^\+[1-9][0-9]{7,14}$/.test(p);
 
 // _qar_text: 1,234.5 (من غير أصفار زيادة)
+// سطر الدفع في رسالة الواتساب (أحمد: «التحويل فورًا» وجنبه «أحمد عقل»)
+export const PAY_LINE = 'التحويل عبر فورًا: *أحمد عقل*';
+
 export function qarText(c: number): string {
   const neg = c < 0, a = Math.abs(c), whole = Math.floor(a / 100), frac = a % 100;
   let s = whole.toLocaleString('en-US');
@@ -379,16 +382,26 @@ export class Billing {
       adjustment_lines: cur.filter(e => e.bucket === 'adjustment').map(e => ({ note: e.note, amount: e.signed })),
     };
   }
+  // رسالة الواتساب (قرار أحمد 16 ديسمبر): زي الجدول، الاسم فوق، وكل مادة في سطرين (اسمها، وبعدين الساعات × السعر = المبلغ)،
+  // وتحت المجموع والمدفوع والمطلوب، وطريقة الدفع. نص عادي بعلامات واتساب (*عريض*)، والسطور اللي بتبدأ برقم قبلها RLM عشان تفضل يمين لشمال.
   message(name: string, label: string, st: ReturnType<Billing['statement']>): string {
-    let m = `السلام عليكم يا ${name}، حساب شهر ${label}:\n`;
+    const R = '\u200F', rial = (c: number) => (c < 0 ? '\u2066' + qarText(c) + '\u2069' : qarText(c)) + ' ريال', bar = '━━━━━━━━━━━━';
+    const out = ['السلام عليكم ورحمة الله،', `*كشف حساب ${label}*`, `*الطالب:* ${name}`, bar];
     for (const l of st.lines) {
-      m += '• ' + l.group + (l.tag === 'absent' ? ' (غياب محسوب)' : l.tag === 'video' ? ' (فيديو)' : '') + ': ' + hoursText(l.hours) + ' × '
-        + qarText(l.rate) + (l.discount > 0 ? ` (خصم ${l.discount}%)` : '') + ' = ' + qarText(l.amount) + '\n';
+      const tag = l.tag === 'absent' ? ' (غياب محسوب)' : l.tag === 'video' ? ' (فيديو)' : '';
+      out.push(`▪️ *${l.group}*${tag}`);
+      out.push(`${R}${qarText(Math.round(l.hours * 100))} ${Number.isInteger(l.hours) && l.hours >= 3 && l.hours <= 10 ? 'ساعات' : 'ساعة'} × ${qarText(l.rate)}`
+        + (l.discount > 0 ? ` (خصم ${l.discount}%)` : '') + ` = *${rial(l.amount)}*`);
     }
-    for (const l of st.adjustment_lines) m += '• ' + (l.note ?? 'تسوية') + ': ' + qarText(l.amount) + '\n';
-    m += 'الباقي من قبل: ' + qarText(st.opening) + '\n' + 'المدفوع: ' + qarText(st.payments) + '\n';
-    m += (st.closing < 0 ? 'الرصيد لصالحكم: ' + qarText(-st.closing) : 'المطلوب: ' + qarText(st.closing)) + ' ريال';
-    return m;
+    for (const l of st.adjustment_lines) out.push(`▪️ ${l.note ?? 'تسوية'}: ${R}${rial(l.amount)}`);
+    if (!st.lines.length && !st.adjustment_lines.length) out.push('لا توجد حصص هذا الشهر.');
+    out.push(bar);
+    out.push(`مجموع الشهر: ${R}${rial(st.charges + st.adjustments)}`);
+    if (st.opening !== 0) out.push(`${st.opening < 0 ? 'رصيد سابق لكم' : 'الرصيد السابق'}: ${R}${rial(Math.abs(st.opening))}`);
+    if (st.payments !== 0) out.push(`المدفوع: ${R}${rial(st.payments)}`);
+    out.push(st.closing < 0 ? `*الرصيد لصالحكم: ${R}${rial(-st.closing)}*` : `*المطلوب: ${R}${rial(st.closing)}*`);
+    if (st.closing > 0) out.push('', `${PAY_LINE}`);
+    return out.join('\n');
   }
   private stOut(st: any) {
     return { opening: QAR(st.opening), charges: QAR(st.charges), adjustments: QAR(st.adjustments), payments: QAR(st.payments), closing: QAR(st.closing),
