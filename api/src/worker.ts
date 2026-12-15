@@ -30,6 +30,9 @@ export default {
     const local = env.LOCAL_DEV === '1' && env.STAGING === '1' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1');
     const email = local ? 'local@dev' : await verifyAccess(req, env);
     if (!email) return new Response('غير مسموح', { status: 403 });
+    // صفحة إدخال التجربة وأمر المسح على staging بس
+    const stagingOnly = /^\/(trial(\.html|\.js)?|api\/staging\/.*)$/.test(url.pathname);
+    if (stagingOnly && env.STAGING !== '1') return new Response('Not found', { status: 404 });
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     // طلبات الكتابة من نفس الموقع بس
     if (req.method !== 'GET' && req.headers.get('origin') !== url.origin) return json({ error: 'forbidden' }, 403);
@@ -40,6 +43,11 @@ export default {
       if (body.length > 200_000) return json({ error: 'too_large' }, 413);
       const stub = env.BILLING.get(env.BILLING.idFromName('billing'));
       return json(await stub.rpc(email, rpc[1], body ? JSON.parse(body) : {}));
+    }
+    // staging: مسح كل بيانات الحسابات (عشان نعيد التجربة من الأول). الإيصالات والنسخ في R2 زي ما هي.
+    if (url.pathname === '/api/staging/wipe' && req.method === 'POST') {
+      const stub = env.BILLING.get(env.BILLING.idFromName('billing'));
+      return json(await stub.stagingWipe(email));
     }
     // الإيصالات: رفع (بيرجّع المسار) وفتح
     if (url.pathname === '/api/receipts' && req.method === 'POST') {
@@ -99,6 +107,13 @@ export class BillingDO extends DurableObject<Env> {
       console.error('rpc', name, m);
       return { error: k };
     }
+  }
+  async stagingWipe(actor: string) {
+    if (this.env.STAGING !== '1') return { error: 'not_found' };
+    await this.ctx.storage.deleteAll();
+    migrate(this.db);
+    console.log('staging wipe by', actor);
+    return { data: null };
   }
   async dump(): Promise<string> {
     const out: Record<string, unknown[]> = {};

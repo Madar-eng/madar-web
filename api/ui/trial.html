@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مدار | تجربة ديسمبر (staging)</title>
+<style>body{font-family:system-ui,-apple-system,sans-serif;max-width:720px;margin:32px auto;padding:0 16px;line-height:1.7}
+button{font:inherit;padding:8px 16px;border-radius:8px;border:1px solid #1d4ed8;background:#1d4ed8;color:#fff;cursor:pointer}
+button.ghost{background:#fff;color:#1d4ed8}button:disabled{opacity:.5}
+#log{white-space:pre-wrap;background:#f4f4f5;border-radius:8px;padding:12px;min-height:3em;font-size:14px}
+.ok{color:#15803d;font-weight:700}.bad{color:#b91c1c;font-weight:700}</style></head>
+<body>
+<h2>تجربة ديسمبر على نسخة التجربة</h2>
+<p>هذه الصفحة موجودة على نسخة التجربة فقط. اختر ملف النداءات الذي أعدّه Claude Code على الجهاز. يُمسح كل ما في الحسابات أولًا، ثم تُدخَل بيانات ديسمبر، ثم يُفحص المجموع.</p>
+<p><input type="file" id="f" accept=".json"></p>
+<p><button id="run" disabled>امسح وأدخل ثم افحص</button> <button id="check" class="ghost">افحص فقط</button> <button id="wipe" class="ghost">امسح كل البيانات</button></p>
+<div id="log"></div>
+<script src="/trial.js"></script>
+</body></html>
