@@ -139,6 +139,18 @@ create table if not exists session_attendance (
 );
 create index if not exists attendance_student_idx on session_attendance(student_id);
 
+-- ملفات المجموعة (PDF من Notability وغيره) على R2. الحذف بيشيلها من القايمة بس، والملف بيفضل.
+create table if not exists group_files (
+  id text primary key,
+  group_id text not null references class_groups(id),
+  title text not null check (length(title) between 1 and 200),
+  r2_key text not null unique,
+  size integer not null,
+  created_at text not null,
+  deleted_at text
+);
+create index if not exists group_files_group_idx on group_files(group_id);
+
 create table if not exists audit_log (
   seq integer primary key autoincrement,
   at text not null,

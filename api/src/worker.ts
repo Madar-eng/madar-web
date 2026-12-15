@@ -89,6 +89,25 @@ export default {
       await env.FILES.put(path, req.body, { httpMetadata: { contentType: type } });
       return json({ path });
     }
+    // ملفات المجموعة: PDF لحد 95 ميجا على R2، وبعدين بيتسجل في القايمة
+    if (url.pathname === '/api/group-files' && req.method === 'POST') {
+      const group = url.searchParams.get('group') ?? '', title = url.searchParams.get('title') ?? '';
+      if ((req.headers.get('content-type') ?? '').split(';')[0].trim() !== 'application/pdf' || !/^[0-9a-f-]{36}$/.test(group)) return json({ error: 'bad_file' }, 400);
+      const len = Number(req.headers.get('content-length') ?? 0);
+      if (!len || len > 95 * 1024 * 1024) return json({ error: 'too_large' }, 413);
+      const stub = env.BILLING.get(env.BILLING.idFromName('billing'));
+      const key = `group-files/${group}/${crypto.randomUUID()}.pdf`;
+      await env.FILES.put(key, req.body, { httpMetadata: { contentType: 'application/pdf' } });
+      const out: any = await stub.rpc(email, 'group_file_add', { p_group: group, p_title: title, p_key: key, p_size: len });
+      if (out.error) await env.FILES.delete(key);
+      return json(out, out.error ? 400 : 200);
+    }
+    const gf = /^\/api\/(group-files\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.pdf)$/.exec(url.pathname);
+    if (gf && req.method === 'GET') {
+      const o = await env.FILES.get(gf[1]);
+      if (!o) return new Response('غير موجود', { status: 404 });
+      return new Response(o.body, { headers: { 'content-type': 'application/pdf', 'content-disposition': 'inline', 'cache-control': 'private, no-store' } });
+    }
     const rec = /^\/api\/(receipts\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:jpg|png|webp|heic|pdf))$/.exec(url.pathname);
     if (rec && req.method === 'GET') {
       const o = await env.FILES.get(rec[1]);

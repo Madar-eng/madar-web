@@ -144,7 +144,30 @@ Object.assign(A, {
 
 // ---------------------------------------------------------------- صفحة المجموعة: الأعضاء والسعر والمواعيد والحصص في مكان واحد
 const MODE_SHORT = { live: 'حضوري', video: 'فيديو', absent: 'غائب' };
-async function bGroupLoad(id) { const r = await sb.rpc('billing_group', { p_group: id }); if (r.error) throw new Error(r.error.message); return r.data; }
+async function bGroupLoad(id) {
+  const [r, f] = await Promise.all([sb.rpc('billing_group', { p_group: id }), sb.rpc('group_files', { p_group: id })]);
+  if (r.error) throw new Error(r.error.message);
+  return { ...r.data, files: f.error ? [] : f.data };
+}
+// رفع ملفات المجموعة واحد ورا التاني
+document.addEventListener('change', async e => {
+  if (e.target.id !== 'gf_in' || !S.bgp) return;
+  const files = [...e.target.files], gid = S.bgp.id; let done = 0;
+  for (const f of files) {
+    if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') { toast(`«${f.name}» ليس PDF.`); continue; }
+    if (f.size > 95 * 1048576) { toast(`«${f.name}» أكبر من 95 ميجابايت.`); continue; }
+    S.gfUp = f.name; render();
+    try {
+      const r = await fetch(`/api/group-files?group=${gid}&title=${encodeURIComponent(f.name)}`, { method: 'POST', headers: { 'content-type': 'application/pdf' }, body: f });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.error) throw new Error(j.error?.message || j.error || 'upload');
+      done++;
+    } catch (err) { toast(`تعذّر رفع «${f.name}».`); }
+  }
+  S.gfUp = null;
+  try { if (S.bgp && S.bgp.id === gid) S.bgp = await bGroupLoad(gid); } catch {}
+  render(); if (done) toast(done === 1 ? 'رُفع الملف.' : `رُفعت ${done} ملفات.`);
+});
 const cntLine = x => [x.live ? `حضوري ${x.live}` : '', x.video ? `فيديو ${x.video}` : '', x.absent ? `غائب ${x.absent}` : ''].filter(Boolean).join(' · ') || '—';
 function accGroupPage() {
   const P = S.bgp, g = S.bGroups.find(x => x.id === P.id);
@@ -172,6 +195,13 @@ function accGroupPage() {
       <div class="mut">${c.recorded_only ? 'تسجيل فيديو فقط' : esc(cntLine(c))} · ${money(c.charged)}</div></div>
       <button class="btn ghost sm" data-a="bgpedit" data-v="${c.id}">فتح</button></div>`).join('') || '<div class="mut">لا توجد حصص بعد.</div>'}
    ${P.sessions.length >= 30 ? '<div class="mut">آخر 30 حصة.</div>' : ''}</div>
+  <div class="card"><div class="row" style="align-items:center"><b>ملفات المجموعة${P.files ? ` (${P.files.length})` : ''}</b>
+     <label class="btn sm" style="margin:0;cursor:pointer">رفع PDF<input type="file" id="gf_in" accept="application/pdf,.pdf" multiple hidden></label></div>
+   <div class="mut">ملفات PDF حتى 95 ميجابايت للملف، مثل ما يُصدَّر من Notability. يمكن اختيار أكثر من ملف معًا. لا تظهر للطلاب بعد.</div>
+   ${S.gfUp ? `<div class="pending">جارٍ رفع ${esc(S.gfUp)}…</div>` : ''}
+   ${(P.files || []).map(f => `<div class="row" style="align-items:center;border-top:1px solid var(--line);padding:6px 0">
+      <div><a href="${esc(f.url)}" target="_blank" rel="noopener"><bdi>${esc(f.title)}</bdi></a><div class="mut">${f.size < 1048576 ? Math.max(1, Math.round(f.size / 1024)) + ' كيلوبايت' : (f.size / 1048576).toFixed(1) + ' ميجابايت'} · ${esc(dShort(ymdQ(f.created_at)))}</div></div>
+      <div class="acts" style="margin:0;flex:none"><button class="btn ghost sm" data-a="gfren" data-v="${f.id}">تغيير الاسم</button><button class="btn ghost sm" data-a="gfdel" data-v="${f.id}">حذف</button></div></div>`).join('') || '<div class="mut">لا توجد ملفات بعد.</div>'}</div>
   <div class="mut" style="margin:6px 2px">فيديوهات الحصص تُرفع من التطبيق، وتظهر لأعضاء المجموعة فقط.</div>`;
 }
 // ---------------------------------------------------------------- صفحة الطالب: الشهر، والمواعيد الجاية، والحضور، والمجموعات بروابط
@@ -195,6 +225,10 @@ accStudentPage = function () {
 Object.assign(A, {
   bgpopen(id) { return bTry(async () => { S.bgp = await bGroupLoad(id); S.bstu = null; S.bs = null; S.accTab = 'groups'; render(); window.scrollTo(0, 0); }); },
   bgpback() { S.bgp = null; render(); window.scrollTo(0, 0); },
+  gfren(id) { const f = S.bgp.files.find(x => x.id === id); formModal('تغيير اسم الملف', [{ k: 't', l: 'الاسم', r: 1, d: f.title }], 'حفظ', async v => {
+    const r = await sb.rpc('group_file_update', { p_id: id, p_title: v.t }); if (r.error) throw new Error(lerr(r.error.message)); S.bgp = await bGroupLoad(S.bgp.id); render(); toast('تم الحفظ'); }); },
+  async gfdel(id) { const f = S.bgp.files.find(x => x.id === id); if (!confirm(`حذف «${f.title}» من ملفات المجموعة؟`)) return;
+    try { const r = await sb.rpc('group_file_update', { p_id: id, p_delete: true }); if (r.error) throw new Error(r.error.message); S.bgp = await bGroupLoad(S.bgp.id); render(); toast('حُذف الملف'); } catch (e) { toast(lerr(e.message)); } },
   async bgplog(id) { S.accTab = 'log'; await A.bsnew(id); },
   async bgpedit(id) { S.accTab = 'log'; await A.bsedit(id); },
 });
@@ -367,7 +401,7 @@ uploadReceipt = async function (file, sid) {
   if (!r.ok || !j.path) throw new Error('تعذّر رفع الإيصال. الصيغ المسموح بها: صورة أو PDF.');
   return j.path;
 };
-Object.assign(LEDGER_ERR, { not_available: 'غير متاح في هذه النسخة.', has_sessions: 'لهذا الطالب حصص في المجموعة.', too_early: 'لم ينتهِ الشهر بعد.',
+Object.assign(LEDGER_ERR, { bad_title: 'الاسم غير صحيح.', bad_file: 'الملف غير صالح.', not_found: 'غير موجود.', not_available: 'غير متاح في هذه النسخة.', has_sessions: 'لهذا الطالب حصص في المجموعة.', too_early: 'لم ينتهِ الشهر بعد.',
   already_sent: 'أُرسل كشف من هذا الشهر، ولا يمكن إعادة فتحه.', same_day_exists: 'توجد حصة لهذه المجموعة في اليوم نفسه.' });
 (async () => {
   try { await loadBilling(); if (!S.billingOn) throw new Error(); S.accTab = location.hash === '#month' ? 'month' : location.hash === '#log' ? 'log' : 'today'; }

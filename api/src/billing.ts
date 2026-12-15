@@ -654,6 +654,29 @@ export class Billing {
     return { id: g.id, month: { label: R.label, from: R.from, to: R.to, sessions: m.n, hours: m.h, billed: QAR(billed) },
       next: g.is_active ? this.nextSlots(slots, 3) : [], members, sessions };
   }
+  // ملفات المجموعة
+  group_files(a: { p_group: string }) {
+    return this.db.all('select id, title, r2_key, size, created_at from group_files where group_id = ? and deleted_at is null order by created_at desc', a.p_group)
+      .map(f => ({ id: f.id, title: f.title, url: '/api/' + f.r2_key, size: f.size, created_at: f.created_at }));
+  }
+  group_file_add(a: { p_group: string; p_title: string; p_key: string; p_size: number }) {
+    if (!this.one('select 1 x from class_groups where id = ?', a.p_group)) fail('group_not_found');
+    if (typeof a.p_key !== 'string' || !a.p_key.startsWith(`group-files/${a.p_group}/`) || !/^group-files\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.pdf$/.test(a.p_key)) fail('bad_file');
+    const title = String(a.p_title ?? '').trim().replace(/\s+/g, ' ').replace(/\.pdf$/i, '');
+    if (!title || [...title].length > 200) fail('bad_title');
+    const id = this.uuid();
+    this.db.run('insert into group_files (id, group_id, title, r2_key, size, created_at) values (?, ?, ?, ?, ?, ?)', id, a.p_group, title, a.p_key, Math.max(0, Math.round(Number(a.p_size) || 0)), this.nowIso());
+    return { id };
+  }
+  group_file_update(a: { p_id: string; p_title?: string; p_delete?: boolean }) {
+    const f = this.one('select * from group_files where id = ? and deleted_at is null', a.p_id);
+    if (!f) fail('not_found');
+    if (a.p_delete) { this.db.run('update group_files set deleted_at = ? where id = ?', this.nowIso(), f.id); return { deleted: true }; }
+    const title = String(a.p_title ?? '').trim().replace(/\s+/g, ' ');
+    if (!title || [...title].length > 200) fail('bad_title');
+    this.db.run('update group_files set title = ? where id = ?', title, f.id);
+    return { id: f.id };
+  }
   // إضافات صفحة الطالب: الشهر المفتوح، وحضوره، ومواعيده الجاية
   private studentExtra(id: string) {
     const R = this.openRange();

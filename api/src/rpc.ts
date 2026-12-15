@@ -13,6 +13,7 @@ const READ: Record<string, (b: Billing, a: any) => unknown> = {
   schedule: (b, a) => b.schedule(a),
   billing_group: (b, a) => b.billing_group(a),
   payments_list: (b, a) => b.payments_list(a),
+  group_files: (b, a) => b.group_files(a),
   revenue: (b, a) => b.revenue(a),
   calendar_info: b => b.calendar_info(),
   billing_balances: b => b.billing_balances(),
@@ -26,6 +27,8 @@ const READ: Record<string, (b: Billing, a: any) => unknown> = {
 };
 const WRITE: Record<string, (b: Billing, a: any) => unknown> = {
   calendar_reset: b => b.calendar_reset(),
+  group_file_add: (b, a) => b.group_file_add(a),
+  group_file_update: (b, a) => b.group_file_update(a),
   billing_month: (b, a) => b.billing_month(a),            // بيعمل الفترة لو مش موجودة
   billing_save_session: (b, a) => b.billing_save_session(a),
   billing_cancel_session: (b, a) => b.billing_cancel_session(a),
