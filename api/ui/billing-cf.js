@@ -1,9 +1,11 @@
-// التشغيل على Cloudflare: 5 أقسام (اليوم، المجموعات، الطلاب، الفلوس، المزيد)، وجوه كل قسم تابات صغيرة.
-// المحتوى والدعم والأجهزة لسه على Supabase (لوحة madareng.net/admin)، فـ«المزيد» فيه رابطها.
-const SECS = [['today', 'اليوم'], ['groups', 'المجموعات'], ['students', 'الطلاب'], ['money', 'الفلوس'], ['more', 'المزيد']];
+// التشغيل على Cloudflare: 5 أقسام (اليوم، المجموعات، الطلاب، المحتوى، الفلوس) و«المزيد»، وجوه كل قسم تابات صغيرة.
+// على الموبايل الشريط اللي تحت فيه 5 بس (اليوم، المجموعات، الطلاب، المحتوى، المزيد)، و«الفلوس» جوه «المزيد».
+// الدعم والأجهزة لسه على Supabase (لوحة madareng.net/admin)، فـ«المزيد» فيه رابطها.
+const SECS = [['today', 'اليوم'], ['groups', 'المجموعات'], ['students', 'الطلاب'], ['content', 'المحتوى'], ['money', 'الفلوس'], ['more', 'المزيد']];
 const SUBS = {
   today: [['today', 'اليوم'], ['sched', 'الجدول'], ['log', 'تسجيل حصة']],
   groups: [['groups', 'المجموعات']],
+  content: [['content', 'المحتوى']],
   students: [['bstudents', 'سجل الطلاب'], ['quick', 'تسجيل سريع']],
   money: [['balances', 'المستحقات'], ['payments', 'الدفعات'], ['month', 'قفل الشهر'], ['revenue', 'الإيراد']],
   more: [['more', 'المزيد']],
@@ -11,7 +13,7 @@ const SUBS = {
 const secOf = tab => (SECS.find(([k]) => SUBS[k].some(([t]) => t === tab)) || SECS[0])[0];
 accView = function () {
   const body = { today: accToday, sched: accSched, log: accLog, quick: accQuick, groups: accGroups, bstudents: accStudents, month: accMonth,
-    balances: accGroupBalances, payments: accPayments, revenue: accRevenue, more: accMore }[S.accTab] || accToday;
+    balances: accGroupBalances, payments: accPayments, revenue: accRevenue, more: accMore, content: accContent }[S.accTab] || accToday;
   if (S.bstu) return accStudentPage();
   if (S.bgp && S.accTab === 'groups') return accGroupPage();
   if (S.bs && S.accTab === 'log') return body();
@@ -244,7 +246,7 @@ accStudents = function () {
 };
 const acctabBase = A.acctab;
 A.accsec = v => A.acctab(SUBS[v][0][0]);
-A.acctab = function (v) { S.bgp = null; return acctabBase(v); };
+A.acctab = function (v) { S.bgp = null; S.ccur = null; S.cMenu = false; return acctabBase(v); };
 // ---------------------------------------------------------------- الفلوس: الدفعات والإيراد
 async function payLoad() {
   if (S.payBusy) return; S.payBusy = true;
@@ -287,7 +289,8 @@ function accRevenue() {
 }
 // ---------------------------------------------------------------- المزيد
 function accMore() {
-  return `<div class="card"><b>المحتوى والدعم والأجهزة</b><div class="mut">ما زالت في لوحة الإدارة الحالية إلى أن تنتقل إلى هنا.</div>
+  return `<div class="card mo"><b>الفلوس</b><div class="acts">${SUBS.money.map(([k, t]) => `<button class="btn ghost sm" data-a="acctab" data-v="${k}">${t}</button>`).join('')}</div></div>
+   <div class="card"><b>الدعم والأجهزة ومحتوى التطبيق الحالي</b><div class="mut">ما زالت في لوحة الإدارة الحالية إلى أن تنتقل إلى هنا.</div>
      <div class="acts"><a class="btn ghost sm" href="https://madareng.net/admin" target="_blank" rel="noopener">فتح لوحة madareng.net</a></div></div>
    <div class="card"><b>الجدول في Google Calendar</b><div class="mut">رابط سري يُضاف مرة واحدة إلى تقويمك.</div><div class="acts"><button class="btn ghost sm" data-a="acctab" data-v="sched">فتح الجدول</button></div></div>
    <div class="card"><b>التصدير إلى Excel</b><div class="acts"><button class="btn ghost sm" data-a="morecsv" data-v="students">سجل الطلاب</button><button class="btn ghost sm" data-a="morecsv" data-v="balances">المستحقات</button></div></div>

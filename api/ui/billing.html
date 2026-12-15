@@ -10,6 +10,23 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
 <!--ADMIN_STYLE-->
+<style>
+/* المحتوى: سطر لكل موضوع، وسحب للترتيب */
+.crow{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:8px 0}
+summary.crow{border-top:0;padding:0;cursor:pointer;list-style:none}summary.crow::-webkit-details-marker{display:none}
+details.cch[open]>summary{margin-bottom:6px}
+.grip{cursor:grab;color:var(--mut);user-select:none;flex:none;letter-spacing:-3px;padding:4px 2px}
+.dragging{opacity:.45}.cdrop{min-height:12px}
+.cbadges{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:3px}.cbadges .pill{font-size:.75rem}
+.cmenu{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}.cmenu .btn{display:flex;flex-direction:column;align-items:flex-start;text-align:start;gap:2px}
+.cmenu .btn .mut{font-weight:400;font-size:.8rem}
+.cpick{display:block;border:1.5px dashed var(--line);border-radius:10px;padding:16px;text-align:center;cursor:pointer;margin:4px 0 8px;color:var(--mut)}
+.cpick.over{border-color:var(--blue);color:var(--ink)}
+.mvb{display:none}
+@media (max-width:760px){nav button.t[data-v="money"]{display:none}.mvb{display:inline-block}.grip{display:none}
+ .crow{flex-wrap:wrap}.crow>.acts{width:100%;justify-content:flex-start}}
+@media (min-width:761px){.mo{display:none}}
+</style>
 </head>
 <body>
 <div id="app"></div><div id="modal"></div><div id="toast"></div>
@@ -20,5 +37,6 @@
 <script src="admin-billing.js"></script>
 <script src="admin-month.js"></script>
 <script src="billing-cf.js"></script>
+<script src="billing-content.js"></script>
 </body>
 </html>

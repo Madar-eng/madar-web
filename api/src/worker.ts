@@ -102,6 +102,25 @@ export default {
       if (out.error) await env.FILES.delete(key);
       return json(out, out.error ? 400 : 200);
     }
+    // ملفات المحتوى: PDF لحد 95 ميجا للمادة أو الفصل أو الموضوع
+    if (url.pathname === '/api/content-files' && req.method === 'POST') {
+      const q = (k: string) => url.searchParams.get(k) || null, course = q('course') ?? '';
+      if ((req.headers.get('content-type') ?? '').split(';')[0].trim() !== 'application/pdf' || !/^[0-9a-f-]{36}$/.test(course)) return json({ error: 'bad_file' }, 400);
+      const len = Number(req.headers.get('content-length') ?? 0);
+      if (!len || len > 95 * 1024 * 1024) return json({ error: 'too_large' }, 413);
+      const stub = env.BILLING.get(env.BILLING.idFromName('billing'));
+      const key = `content/${course}/${crypto.randomUUID()}.pdf`;
+      await env.FILES.put(key, req.body, { httpMetadata: { contentType: 'application/pdf' } });
+      const out: any = await stub.rpc(email, 'content_file_add', { p_course: course, p_chapter: q('chapter'), p_topic: q('topic'), p_title: q('title') ?? '', p_key: key, p_size: len });
+      if (out.error) await env.FILES.delete(key);
+      return json(out, out.error ? 400 : 200);
+    }
+    const cf = /^\/api\/(content\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.pdf)$/.exec(url.pathname);
+    if (cf && req.method === 'GET') {
+      const o = await env.FILES.get(cf[1]);
+      if (!o) return new Response('غير موجود', { status: 404 });
+      return new Response(o.body, { headers: { 'content-type': 'application/pdf', 'content-disposition': 'inline', 'cache-control': 'private, no-store' } });
+    }
     const gf = /^\/api\/(group-files\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.pdf)$/.exec(url.pathname);
     if (gf && req.method === 'GET') {
       const o = await env.FILES.get(gf[1]);

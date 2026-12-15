@@ -151,6 +151,63 @@ create table if not exists group_files (
 );
 create index if not exists group_files_group_idx on group_files(group_id);
 
+-- المحتوى (قسم «المحتوى»، src/content.ts): مادة ← فصل ← موضوع، وملفات PDF على R2. إنجليزي، والعربي اختياري.
+create table if not exists courses (
+  id text primary key,
+  code text check (code is null or length(code) between 1 and 40),
+  title text not null check (length(title) between 1 and 200),
+  title_ar text,
+  instructor text,
+  description text,
+  published integer not null default 0 check (published in (0, 1)),
+  sort integer not null default 0,
+  created_at text not null,
+  deleted_at text
+);
+create table if not exists chapters (
+  id text primary key,
+  course_id text not null references courses(id),
+  title text not null check (length(title) between 1 and 200),
+  title_ar text,
+  sort integer not null default 0,
+  created_at text not null,
+  deleted_at text
+);
+create index if not exists chapters_course_idx on chapters(course_id);
+-- group_id = تسجيل حصة لمجموعة (بيظهر لأعضائها بس)، ومن غير فصل
+create table if not exists topics (
+  id text primary key,
+  course_id text not null references courses(id),
+  chapter_id text references chapters(id),
+  group_id text references class_groups(id),
+  title text not null check (length(title) between 1 and 200),
+  title_ar text,
+  video_provider text check (video_provider in ('vdocipher', 'youtube')),
+  video_id text,
+  duration_seconds integer check (duration_seconds is null or duration_seconds >= 0),
+  free_preview integer not null default 0 check (free_preview in (0, 1)),
+  published integer not null default 0 check (published in (0, 1)),
+  sort integer not null default 0,
+  created_at text not null,
+  deleted_at text,
+  check ((video_provider is null) = (video_id is null)),
+  check (chapter_id is not null or group_id is not null)
+);
+create index if not exists topics_course_idx on topics(course_id);
+create table if not exists content_files (
+  id text primary key,
+  course_id text not null references courses(id),
+  chapter_id text references chapters(id),
+  topic_id text references topics(id),
+  title text not null check (length(title) between 1 and 200),
+  r2_key text not null unique,
+  size integer not null,
+  sort integer not null default 0,
+  created_at text not null,
+  deleted_at text
+);
+create index if not exists content_files_course_idx on content_files(course_id);
+
 create table if not exists audit_log (
   seq integer primary key autoincrement,
   at text not null,

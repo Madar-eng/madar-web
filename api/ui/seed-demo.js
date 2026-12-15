@@ -92,5 +92,30 @@ export async function seedDemo(api) {
     log(`${p} دفعة في الشهر المفتوح.`);
   }
   await rpc('billing_adjust', { p_id: crypto.randomUUID(), p_student: studs[6], p_amount: -100, p_note: 'خصم الأخوين', p_on: today });
+  // محتوى تجريبي: مادتان بفصول ومواضيع (بدون ملفات)، ومجموعة مربوطة بمادة وتسجيل لها
+  const COURSES = [
+    { code: 'AECH 2142', title: 'Basic Fluid Mechanics', group: 2, chapters: [
+      ['Ch1 · Fluid Properties', ['Density and Specific Weight', 'Viscosity', 'Surface Tension']],
+      ['Ch2 · Fluid Statics', ['Pressure at a Point', 'Manometers', 'Forces on Plane Surfaces', 'Buoyancy']],
+      ['Ch3 · Bernoulli Equation', ['Streamlines', 'Bernoulli Applications']]] },
+    { code: 'MECH 3310', title: 'Heat Transfer', group: 0, chapters: [
+      ['Ch1 · Introduction', ['Modes of Heat Transfer', 'Energy Balance']],
+      ['Ch2 · Conduction', ['Fourier Law', 'Plane Wall', 'Cylinders and Spheres']]] },
+  ];
+  let nt = 0;
+  for (const C of COURSES) {
+    const c = (await rpc('course_save', { p_code: C.code, p_title: C.title, p_instructor: 'م. أحمد عقل', p_published: true })).id;
+    for (const [hi, [ht, topics]] of C.chapters.entries()) {
+      const h = (await rpc('chapter_save', { p_course: c, p_title: ht })).id;
+      for (const [ti, t] of topics.entries()) {
+        await rpc('topic_save', { p_course: c, p_chapter: h, p_title: t, p_published: hi === 0 || ti < 2, p_duration_minutes: 10 + ((ti * 7 + hi * 5) % 25),
+          p_video_provider: ti % 3 === 2 ? null : ti % 2 ? 'youtube' : 'vdocipher', p_video: ti % 3 === 2 ? '' : ti % 2 ? 'https://youtu.be/dQw4w9WgXcQ' : 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d' + hi });
+        nt++;
+      }
+    }
+    await rpc('group_set_course', { p_group: G[C.group].id, p_course: c });
+    await rpc('topic_save', { p_course: c, p_group: G[C.group].id, p_title: 'Session recording · ' + today, p_video_provider: 'vdocipher', p_video: 'f0e1d2c3b4a5968778695a4b3c2d1e0f', p_published: true });
+  }
+  log(`المحتوى: مادتان و${nt} موضوعًا، وتسجيل لكل مجموعة مرتبطة.`);
   log('✅ بيانات التجربة جاهزة. افتح /billing.', 'ok');
 }

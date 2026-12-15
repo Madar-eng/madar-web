@@ -2,10 +2,15 @@
 // كل نداء جوه transaction واحدة، وكل نداء بيكتب بيتسجّل في audit_log في نفس الـ transaction (مين وإمتى وإيه).
 import { Billing, BillingError, type Db } from './billing.ts';
 import { SCHEMA, SCHEMA_VERSION } from './schema.ts';
+import { Content } from './content.ts';
 
 export interface TxDb extends Db { tx<T>(fn: () => T): T; }
 
+// المحتوى: نفس القاعدة ونفس الـ transaction ونفس سجل التعديلات
+const C = (b: Billing) => (b as any).content as Content;
 const READ: Record<string, (b: Billing, a: any) => unknown> = {
+  content_courses: b => C(b).content_courses(),
+  content_course: (b, a) => C(b).content_course(a),
   billing_groups: b => b.billing_groups(),
   billing_roster: (b, a) => b.billing_roster(a),
   billing_status: b => b.billing_status(),
@@ -26,6 +31,17 @@ const READ: Record<string, (b: Billing, a: any) => unknown> = {
   closed_periods: (b, a) => b.closed_periods(a?.limit),
 };
 const WRITE: Record<string, (b: Billing, a: any) => unknown> = {
+  course_save: (b, a) => C(b).course_save(a),
+  course_delete: (b, a) => C(b).course_delete(a),
+  chapter_save: (b, a) => C(b).chapter_save(a),
+  chapter_delete: (b, a) => C(b).chapter_delete(a),
+  topic_save: (b, a) => C(b).topic_save(a),
+  topic_publish: (b, a) => C(b).topic_publish(a),
+  topic_delete: (b, a) => C(b).topic_delete(a),
+  content_reorder: (b, a) => C(b).content_reorder(a),
+  content_file_add: (b, a) => C(b).content_file_add(a),
+  content_file_update: (b, a) => C(b).content_file_update(a),
+  group_set_course: (b, a) => C(b).group_set_course(a),
   calendar_reset: b => b.calendar_reset(),
   group_file_add: (b, a) => b.group_file_add(a),
   group_file_update: (b, a) => b.group_file_update(a),
@@ -77,6 +93,7 @@ function splitSql(sql: string): string[] {
 export function call(db: TxDb, actor: string, name: string, args: unknown, opts: { staging: boolean; now?: () => string }) {
   const a = args && typeof args === 'object' ? args : {};
   const b = new Billing(db, actor, opts.now);
+  (b as any).content = new Content(db, opts.now ?? (() => new Date().toISOString()));
   if (READ[name]) return db.tx(() => READ[name](b, a));
   const w = WRITE[name] ?? (opts.staging ? STAGING[name] && ((bb: Billing, x: any) => STAGING[name](db, x)) : undefined);
   if (!w) throw new BillingError('not_found');
