@@ -1,12 +1,89 @@
 // التشغيل على Cloudflare: نفس accView بتاعة admin-ledger.js بأقسام الحسابات الخمسة بس (من غير اشتراكات التطبيق).
 accView = function () {
-  const T = [['log', 'تسجيل حصة'], ['quick', 'تسجيل سريع'], ['balances', 'المستحقات'], ['month', 'قفل الشهر'], ['groups', 'المجموعات'], ['bstudents', 'سجل الطلاب']];
-  const body = { log: accLog, quick: accQuick, groups: accGroups, bstudents: accStudents, month: accMonth, balances: accGroupBalances }[S.accTab] || accLog;
+  const T = [['today', 'اليوم'], ['log', 'تسجيل حصة'], ['quick', 'تسجيل سريع'], ['balances', 'المستحقات'], ['month', 'قفل الشهر'], ['groups', 'المجموعات'], ['bstudents', 'سجل الطلاب']];
+  const body = { today: accToday, log: accLog, quick: accQuick, groups: accGroups, bstudents: accStudents, month: accMonth, balances: accGroupBalances }[S.accTab] || accLog;
   if (S.bstu) return accStudentPage();
   if (S.bs && S.accTab === 'log') return body();
   return `<h2>الحسابات</h2><div class="acts" style="margin:0 0 12px">${T.map(([k, t]) =>
     `<button class="btn ${S.accTab === k ? '' : 'ghost'} sm" data-a="acctab" data-v="${k}">${t}</button>`).join('')}</div>${body()}`;
 };
+// ---------------------------------------------------------------- اليوم: حصص النهارده، واللي فات، وأرقام الشهر
+const loadBillingBase = loadBilling;
+loadBilling = async function () { await loadBillingBase(); S.dash = null; };
+// «لم تُعقد»: بتتشال من القايمة على المتصفح ده (مش في الحسابات)
+const dSkips = () => { try { return JSON.parse(localStorage.getItem('madar_dash_skip') || '{}'); } catch { return {}; } };
+async function dashLoad() {
+  if (S.dashBusy) return; S.dashBusy = true;
+  try { const r = await sb.rpc('dashboard'); if (r.error) throw new Error(r.error.message); const k = dSkips(); S.dash = r.data; S.dash.missed = S.dash.missed.filter(x => !k[x.group_id + '|' + x.date]); S.dashErr = null; }
+  catch (e) { S.dashErr = lerr(e.message); }
+  S.dashBusy = false; if (S.accTab === 'today' && !S.bs && !S.bstu) render();
+}
+const dDay = x => { try { return new Date(x + 'T12:00:00').toLocaleDateString('ar', { weekday: 'long', day: 'numeric', month: 'long' }); } catch { return x; } };
+const dShort = x => { try { return new Date(x + 'T12:00:00').toLocaleDateString('ar', { day: 'numeric', month: 'short' }); } catch { return x; } };
+const dTime = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'ص' : 'م'}`; };
+// رسم أعمدة لسلسلة واحدة: لون واحد، والقيمة فوق كل عمود، والتفاصيل عند المرور أو اللمس
+function dBars(items, fmt) {
+  if (!items.length) return '<div class="mut">لا توجد بيانات بعد.</div>';
+  const max = Math.max(1, ...items.map(i => i.v)), W = 100 / items.length;
+  return `<div class="dbars" role="img" aria-label="${esc(items.map(i => i.label + ': ' + fmt(i.v)).join('، '))}">${items.map(i =>
+    `<div class="dbar" style="width:${W}%" tabindex="0" data-tip="${esc(i.tip || (i.label + ': ' + fmt(i.v)))}"><div class="dval">${i.v ? esc(fmt(i.v)) : ''}</div>
+      <div class="dcol" style="height:${Math.max(i.v ? 3 : 0, Math.round(i.v / max * 100))}%"></div><div class="dlab">${esc(i.label)}</div></div>`).join('')}</div>`;
+}
+function accToday() {
+  const D = S.dash;
+  if (!D) { if (!S.dashErr) dashLoad(); return `${bNotice()}<div class="card mut">${S.dashErr ? esc(S.dashErr) : 'جارٍ التحميل…'}</div>`; }
+  const T = D.totals, rec = x => `<button class="btn sm" data-a="dashrec" data-v="${x.group_id}|${x.date}">سجّل الحصة</button>`;
+  const billed = T ? T.opening + T.charges + T.adjustments : 0, pct = billed > 0 ? Math.min(100, Math.round(T.payments / billed * 100)) : 0;
+  const waiting = [];
+  if (D.period && D.period.can_close) waiting.push(`<div class="card row" style="align-items:center"><div><b>حان قفل ${esc(D.period.label)}</b><div class="mut">راجع الكشوف ثم اقفل الشهر.</div></div><button class="btn sm" data-a="acctab" data-v="month">قفل الشهر</button></div>`);
+  else if (D.period && D.period.days_left <= 3) waiting.push(`<div class="card row"><div><b>يُقفل ${esc(D.period.label)} يوم ${esc(dDay(D.period.ends_on))}</b><div class="mut">بعد ${esc(arCount(D.period.days_left, 'يوم', 'يومين', 'أيام', 'يومًا'))}.</div></div></div>`);
+  if (D.last_closed && D.last_closed.unsent) waiting.push(`<div class="card row" style="align-items:center"><div><b>كشوف ${esc(D.last_closed.label)} لم تُرسل بعد</b><div class="mut">${esc(studAr(D.last_closed.unsent))} عليهم مبالغ.</div></div><button class="btn ghost sm" data-a="acctab" data-v="month">إرسال</button></div>`);
+  return `${bNotice()}
+  <h3 style="margin:4px 0 8px">${esc(dDay(D.today))}</h3>
+  ${waiting.join('')}
+  <div class="card"><b>حصص اليوم</b>
+   ${D.before_start ? '<div class="mut">تبدأ الحسابات يوم ' + esc(dDay(D.start_on)) + '.</div>' : D.today_sessions.length ? D.today_sessions.map(x => `<div class="row" style="align-items:center;border-top:1px solid var(--line);padding:8px 0">
+     <div><b><bdi>${esc(x.title)}</bdi></b><div class="mut">${esc(dTime(x.time))}</div></div>${x.recorded ? '<span class="ok">✓ سُجّلت</span>' : rec(x)}</div>`).join('')
+     : '<div class="mut">لا توجد حصص في المواعيد الأسبوعية اليوم. أضف المواعيد من صفحة المجموعة.</div>'}</div>
+  ${D.missed.length ? `<div class="card"><b>حصص فاتت ولم تُسجّل (${D.missed.length})</b>${D.missed.map(x => `<div class="row" style="align-items:center;border-top:1px solid var(--line);padding:8px 0">
+     <div><b><bdi>${esc(x.title)}</bdi></b><div class="mut">${esc(dDay(x.date))} ${esc(dTime(x.time))}</div></div>
+     <div class="acts" style="margin:0">${rec(x)}<button class="btn ghost sm" data-a="dashskip" data-v="${x.group_id}|${x.date}">لم تُعقد</button></div></div>`).join('')}</div>` : ''}
+  ${T ? `<h3 style="margin:16px 0 8px">${esc(D.period.label)} <span class="mut" style="font-weight:400">(${esc(dShort(D.period.starts_on))} – ${esc(dShort(D.period.ends_on))})</span></h3>
+  <div class="dtiles">
+   <div class="card"><div class="mut">المطلوب حتى الآن</div><div class="dnum">${money(T.closing)}</div><div class="mut">${esc(studAr(D.students_billed))}</div></div>
+   <div class="card"><div class="mut">المحصّل هذا الشهر</div><div class="dnum">${money(T.payments)}</div><div class="mut">من ${money(billed)}</div></div>
+   <div class="card"><div class="mut">عليهم مبالغ</div><div class="dnum">${money(D.debt_total)}</div><div class="mut">${esc(studAr(D.debtors_count))}</div></div>
+  </div>
+  <div class="card"><div class="row"><b>المحصّل من المطلوب</b><b>${pct}%</b></div>
+   <div class="dmeter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="المحصّل من المطلوب"><div style="width:${pct}%"></div></div>
+   <div class="mut">${money(T.payments)} من ${money(billed)} (الباقي من قبل ${money(T.opening)} + الحصص ${money(T.charges)} + التسويات ${money(T.adjustments)})</div></div>
+  <div class="card"><b>ساعات الحصص كل أسبوع</b>
+   ${dBars(D.weeks.map(w => ({ label: dShort(w.from), v: w.hours, tip: `${dShort(w.from)} – ${dShort(w.to)}: ${w.hours} ساعة في ${arCount(w.sessions, 'حصة', 'حصتان', 'حصص', 'حصة', true)}` })), v => String(v))}</div>` : ''}
+  ${D.debtors.length ? `<div class="card"><b>الأكثر مبالغ</b>${D.debtors.map(b => `<div class="row" style="align-items:center;border-top:1px solid var(--line);padding:8px 0;cursor:pointer" data-a="bstu" data-v="${b.student_id}">
+     <span>${esc(b.name)}${b.overdue ? ' <span class="pill pending">متأخر</span>' : ''}</span><b>${money(b.balance)}</b></div>`).join('')}
+     ${D.debtors_count > 5 ? '<div class="acts"><button class="btn ghost sm" data-a="acctab" data-v="balances">كل المستحقات</button></div>' : ''}</div>` : ''}
+  ${D.attendance.length ? `<div class="card"><b>الحضور في آخر 7 أيام</b><table class="dtab"><thead><tr><th>المجموعة</th><th>حضوري</th><th>فيديو</th><th>غياب</th></tr></thead><tbody>
+     ${D.attendance.map(a => `<tr><td><bdi>${esc(a.title)}</bdi></td><td>${a.live}</td><td>${a.video}</td><td>${a.absent}</td></tr>`).join('')}</tbody></table></div>` : ''}
+  ${D.months.length ? `<div class="card"><b>المحصّل كل شهر</b>${dBars(D.months.map(x => ({ label: x.label.split(' ')[0], v: x.paid, tip: `${x.label}: المحصّل ${money(x.paid)} من ${money(x.billed)}` })), v => Number(v).toLocaleString('en'))}</div>` : ''}
+  <div class="acts"><button class="btn ghost sm" data-a="dashreload">تحديث</button></div>`;
+}
+Object.assign(A, {
+  async dashrec(v) { const [g, d] = v.split('|'); try { S.bs = await bOpen(g, d); S.accTab = 'log'; render(); window.scrollTo(0, 0); } catch (e) { toast(lerr(e.message)); } },
+  dashskip(v) { const k = dSkips(); k[v] = 1; localStorage.setItem('madar_dash_skip', JSON.stringify(k)); S.dash.missed = S.dash.missed.filter(x => !k[x.group_id + '|' + x.date]); render(); },
+  dashreload() { S.dash = null; render(); },
+});
+document.head.insertAdjacentHTML('beforeend', `<style>
+.dtiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.dtiles .card{margin:0}
+.dnum{font-size:1.5rem;font-weight:700;font-variant-numeric:tabular-nums;margin:2px 0}
+.dmeter{height:10px;border-radius:5px;background:var(--grid);margin:10px 0 6px;overflow:hidden}.dmeter div{height:100%;background:var(--blue);border-radius:5px}
+.dbars{display:flex;align-items:flex-end;height:170px;gap:0;margin-top:10px;direction:ltr}
+.dbar{height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 4px;box-sizing:border-box;position:relative;outline:none}
+.dcol{width:100%;max-width:44px;background:var(--blue);border-radius:4px 4px 0 0}.dbar:hover .dcol,.dbar:focus .dcol{opacity:.8}
+.dval{font-size:.8rem;color:var(--ink);font-variant-numeric:tabular-nums;margin-bottom:3px}.dlab{font-size:.75rem;color:var(--mut);margin-top:4px;white-space:nowrap;border-top:1px solid var(--line);width:100%;text-align:center;padding-top:3px}
+.dbar:hover::after,.dbar:focus::after{content:attr(data-tip);position:absolute;bottom:100%;background:var(--ink);color:var(--paper);font-size:.75rem;padding:4px 8px;border-radius:6px;white-space:nowrap;z-index:2;direction:rtl}
+.dtab{width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums}.dtab th,.dtab td{text-align:start;padding:6px 4px;border-top:1px solid var(--line)}.dtab th{color:var(--mut);font-weight:500}
+</style>`);
+
 // ---------------------------------------------------------------- تسجيل سريع: طالب جديد (أو موجود) في مجموعة أو أكثر بحفظة واحدة
 S.qk = { pick: null, groups: {}, done: [] };
 function qkHits(name) {
@@ -103,7 +180,7 @@ uploadReceipt = async function (file, sid) {
 Object.assign(LEDGER_ERR, { not_available: 'غير متاح في هذه النسخة.', has_sessions: 'لهذا الطالب حصص في المجموعة.', too_early: 'لم ينتهِ الشهر بعد.',
   already_sent: 'أُرسل كشف من هذا الشهر، ولا يمكن إعادة فتحه.', same_day_exists: 'توجد حصة لهذه المجموعة في اليوم نفسه.' });
 (async () => {
-  try { await loadBilling(); if (!S.billingOn) throw new Error(); S.accTab = location.hash === '#month' ? 'month' : 'log'; }
+  try { await loadBilling(); if (!S.billingOn) throw new Error(); S.accTab = location.hash === '#month' ? 'month' : location.hash === '#log' ? 'log' : 'today'; }
   catch (e) { S.bootErr = 'تعذّر الاتصال بالخادم. تأكّد من تسجيل الدخول ثم أعد المحاولة.'; }
   render();
 })();

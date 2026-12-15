@@ -9,6 +9,7 @@ const READ: Record<string, (b: Billing, a: any) => unknown> = {
   billing_groups: b => b.billing_groups(),
   billing_roster: (b, a) => b.billing_roster(a),
   billing_status: b => b.billing_status(),
+  dashboard: b => b.dashboard(),
   billing_balances: b => b.billing_balances(),
   billing_student: (b, a) => b.billing_student(a),
   billing_link_suggestions: b => b.billing_link_suggestions(),

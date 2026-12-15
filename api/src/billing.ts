@@ -492,6 +492,51 @@ export class Billing {
         group_ids: this.db.all('select group_id from group_members where student_id = ?', b.student_id).map(x => x.group_id) };
     }).sort((x, y) => (y.balance! - x.balance!) || nameCmp(x.name, y.name));
   }
+  // صفحة «اليوم»: حصص النهارده من المواعيد الأسبوعية، والحصص اللي فاتت ولسه ما اتسجلتش، وأرقام الشهر والرسوم
+  dashboard() {
+    const d = this.today(), start = this.startOn();
+    const dayKey = (x: string) => ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date(x + 'T00:00:00Z').getUTCDay()];
+    const groups = this.db.all('select id, title, delivery, weekly_slots from class_groups where is_active = 1')
+      .map(g => ({ ...g, slots: (JSON.parse(g.weekly_slots || '[]') as any[]).filter(x => x && x.day) }));
+    const recorded = (gid: string, on: string) => !!this.one('select 1 x from class_sessions where group_id = ? and session_date = ? and cancelled_at is null', gid, on);
+    const slotsOn = (on: string) => groups.flatMap(g => g.slots.filter((x: any) => x.day === dayKey(on))
+      .map((x: any) => ({ group_id: g.id, title: g.title, date: on, time: x.time || '', recorded: recorded(g.id, on) })))
+      .sort((x, y) => (x.time < y.time ? -1 : x.time > y.time ? 1 : 0));
+    const today = d >= start ? slotsOn(d) : [];
+    const missed: any[] = [];
+    const st = this.billing_status();
+    // الحصص اللي لسه ينفع تتسجل بس: من أول الشهر المفتوح
+    for (let i = 14; i >= 1; i--) { const on = addDays(d, -i); if (on >= start && on >= st.next_starts_on) missed.push(...slotsOn(on).filter(x => !x.recorded)); }
+
+    const m = d >= start ? this.billing_month({ p_on: st.next_starts_on }) : null;
+    const per = m ? m.period : null;
+    // ساعات الحصص كل أسبوع في الشهر المفتوح (حصة واحدة = مدتها، مهما كان عدد الطلبة)
+    const weeks: { from: string; to: string; hours: number; sessions: number }[] = [];
+    if (per) {
+      for (let f = per.starts_on; f <= per.ends_on; f = addDays(f, 7)) {
+        const t = addDays(f, 6) < per.ends_on ? addDays(f, 6) : per.ends_on;
+        const r = this.one('select coalesce(sum(duration_hours), 0) h, count(*) n from class_sessions where cancelled_at is null and session_date between ? and ?', f, t);
+        weeks.push({ from: f, to: t, hours: r.h, sessions: r.n });
+      }
+    }
+    // آخر 6 شهور مقفولة: الحصص والتسويات، والمدفوع
+    const months = this.db.all(`select p.label, p.starts_on, coalesce(sum(t.charges + t.adjustments), 0) billed, coalesce(sum(t.payments), 0) paid
+      from billing_periods p left join statements t on t.period_id = p.id where p.closed_at is not null group by p.id order by p.starts_on desc limit 6`)
+      .reverse().map(r => ({ label: r.label, billed: QAR(r.billed), paid: QAR(r.paid) }));
+    const lastClosed = this.one('select id, label from billing_periods where closed_at is not null order by starts_on desc limit 1');
+    const unsent = lastClosed ? this.one('select count(*) n from statements where period_id = ? and sent_at is null and closing_balance > 0', lastClosed.id).n : 0;
+    // حضور آخر 7 أيام لكل مجموعة
+    const att = this.db.all(`select g.title, sum(a.mode = 'live') live, sum(a.mode = 'video') video, sum(a.mode = 'absent') absent
+      from session_attendance a join class_sessions c on c.id = a.session_id join class_groups g on g.id = c.group_id
+      where c.cancelled_at is null and c.session_date between ? and ? group by g.id order by g.title`, addDays(d, -6), d);
+    const debt = this.billing_balances().filter(b => (b.balance ?? 0) > 0);
+    return { today: d, start_on: start, before_start: d < start, today_sessions: today, missed,
+      period: per && { id: per.id, label: per.label, starts_on: per.starts_on, ends_on: per.ends_on, can_close: m!.can_close, days_left: Math.max(0, Math.round((Date.parse(per.ends_on) - Date.parse(d)) / 864e5)) },
+      totals: m ? m.totals : null, students_billed: m ? m.rows.length : 0, weeks, months,
+      last_closed: lastClosed && { label: lastClosed.label, unsent }, attendance: att,
+      debtors: debt.slice(0, 5).map(b => ({ student_id: b.student_id, name: b.name, balance: b.balance, overdue: b.overdue })), debtors_count: debt.length,
+      debt_total: Math.round(debt.reduce((t, b) => t + Math.round((b.balance ?? 0) * 100), 0)) / 100 };
+  }
   billing_student(a: { p_student: string }) {
     const s = this.one('select * from students where id = ?', a.p_student);
     if (!s) fail('student_not_found');
