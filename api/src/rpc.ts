@@ -5,6 +5,7 @@ import { SCHEMA, SCHEMA_VERSION } from './schema.ts';
 import { Content } from './content.ts';
 import { Quiz } from './quiz.ts';
 import { AppData } from './appdata.ts';
+import { StudentAuth } from './student.ts';
 
 export interface TxDb extends Db { tx<T>(fn: () => T): T; }
 
@@ -12,6 +13,7 @@ export interface TxDb extends Db { tx<T>(fn: () => T): T; }
 const C = (b: Billing) => (b as any).content as Content;
 const Q = (b: Billing) => (b as any).quiz as Quiz;
 const D = (b: Billing) => (b as any).appdata as AppData;
+const SA = (b: Billing) => (b as any).auth as StudentAuth;
 const READ: Record<string, (b: Billing, a: any) => unknown> = {
   content_courses: b => C(b).content_courses(),
   content_course: (b, a) => C(b).content_course(a),
@@ -22,6 +24,7 @@ const READ: Record<string, (b: Billing, a: any) => unknown> = {
   quiz_results: (b, a) => Q(b).quiz_results(a),
   student_quizzes: (b, a) => Q(b).student_quizzes(a),
   settings_get: b => D(b).settings_get(),
+  student_login_get: (b, a) => SA(b).login_get(a),
   support_list: (b, a) => D(b).support_list(a),
   support_counts: b => D(b).support_counts(),
   support_ticket: (b, a) => D(b).support_ticket(a),
@@ -61,6 +64,8 @@ const WRITE: Record<string, (b: Billing, a: any) => unknown> = {
   quiz_delete: (b, a) => Q(b).quiz_delete(a),
   quiz_results_save: (b, a) => Q(b).quiz_results_save(a),
   settings_save: (b, a) => D(b).settings_save(a),
+  student_login_invite: (b, a) => SA(b).login_invite(a),   // من /api/student-login-invite بس (الـ Worker بيعمل التوكن)
+  student_login_disable: (b, a) => SA(b).login_disable(a),
   support_reply: (b, a) => D(b).support_reply(a),
   support_status: (b, a) => D(b).support_status(a),
   support_link_student: (b, a) => D(b).support_link_student(a),
@@ -121,12 +126,13 @@ export function call(db: TxDb, actor: string, name: string, args: unknown, opts:
   (b as any).content = new Content(db, nowIso);
   (b as any).quiz = new Quiz(db, nowIso, actor);
   (b as any).appdata = new AppData(db, nowIso, actor);
+  (b as any).auth = new StudentAuth(db, nowIso);
   if (READ[name]) return db.tx(() => READ[name](b, a));
   const w = WRITE[name] ?? (opts.staging ? STAGING[name] && ((bb: Billing, x: any) => STAGING[name](db, x)) : undefined);
   if (!w) throw new BillingError('not_found');
   return db.tx(() => {
     const r = w(b, a);
-    db.run('insert into audit_log (at, actor, action, data) values (?, ?, ?, ?)', (opts.now ?? (() => new Date().toISOString()))(), actor, name, JSON.stringify(a));
+    db.run('insert into audit_log (at, actor, action, data) values (?, ?, ?, ?)', (opts.now ?? (() => new Date().toISOString()))(), actor, name, JSON.stringify(a, (k, v) => k === 'p_setup_hash' ? undefined : v));
     return r;
   });
 }

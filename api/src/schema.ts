@@ -208,6 +208,35 @@ create table if not exists content_files (
 );
 create index if not exists content_files_course_idx on content_files(course_id);
 
+-- دخول الطلبة (src/student.ts): الإيميل وhash كلمة المرور، والجلسات (SHA-256 للتوكن بس)، وعدّاد المحاولات الغلط
+create table if not exists student_logins (
+  student_id text primary key references students(id),
+  email text not null unique check (length(email) between 3 and 254 and email = lower(email)),
+  pw_hash text,
+  pw_salt text,
+  pw_iter integer,
+  setup_hash text unique,
+  setup_expires text,
+  last_login_at text,
+  created_at text not null,
+  updated_at text not null,
+  check ((pw_hash is null) = (pw_salt is null))
+);
+create table if not exists student_sessions (
+  token_hash text primary key,
+  student_id text not null references students(id),
+  created_at text not null,
+  expires_at text not null,
+  last_seen text not null
+);
+create index if not exists student_sessions_student_idx on student_sessions(student_id);
+create table if not exists auth_throttle (
+  key text primary key,
+  fails integer not null,
+  window_start text not null,
+  locked_until text
+);
+
 -- بنك الأسئلة والكويزات (src/quiz.ts). course_id على كل جدول عشان التقسيم بالمادة يبقى استعلام بسيط.
 create table if not exists qbank_questions (
   id text primary key,                 -- external_id من ملفات الأسئلة على الماك

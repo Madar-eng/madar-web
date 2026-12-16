@@ -5,6 +5,8 @@ import { DurableObject } from 'cloudflare:workers';
 import { type TxDb, migrate, call } from './rpc.ts';
 import { Billing, BillingError } from './billing.ts';
 import { verifyAccess } from './access.ts';
+import { StudentAuth } from './student.ts';
+import { learn, randomHex, sha256hex } from './learn.ts';
 
 export interface Env {
   BILLING: DurableObjectNamespace<BillingDO>;
@@ -15,7 +17,8 @@ export interface Env {
   ACCESS_AUD: string;            // Application Audience (AUD) Tag
   ADMIN_EMAIL: string;
   STAGING: string;
-  CAL_HOST?: string;              // عنوان رابط التقويم (من غير Access)               // "1" على staging بس
+  CAL_HOST?: string;              // عنوان رابط التقويم (من غير Access)
+  LEARN_HOST?: string;            // صفحة الطالب (من غير Access، بدخول الطالب). staging بس لحد دلوقتي
   LOCAL_DEV?: string;            // .dev.vars بس
 }
 
@@ -38,6 +41,10 @@ export default {
       if (!ics) return new Response('Not found', { status: 404 });
       return new Response(ics, { headers: { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'private, max-age=300', 'x-robots-tag': 'noindex' } });
     }
+    // صفحة الطالب: على عنوانها لوحده (وعلى الجهاز تحت /learn)، وما بتشوفش أي حاجة من الأدمن
+    const learnLocal = local && (url.pathname === '/learn' || url.pathname.startsWith('/learn/'));
+    if ((env.LEARN_HOST && url.host === env.LEARN_HOST) || learnLocal) return learn(req, env, url, learnLocal ? '/learn' : '', !local);
+    if (url.pathname === '/learn.html' || url.pathname === '/learn.js') return new Response('Not found', { status: 404 });
     const email = local ? 'local@dev' : await verifyAccess(req, env);
     if (!email) return new Response('غير مسموح', { status: 403 });
     // صفحة إدخال التجربة وأمر المسح على staging بس
@@ -47,7 +54,18 @@ export default {
     // طلبات الكتابة من نفس الموقع بس
     if (req.method !== 'GET' && req.headers.get('origin') !== url.origin) return json({ error: 'forbidden' }, 403);
 
+    // حساب دخول الطالب: التوكن بيتعمل هنا، والقاعدة بتاخد الـ SHA-256 بتاعه بس، والرابط بيرجع للأدمن مرة واحدة
+    if (url.pathname === '/api/student-login-invite' && req.method === 'POST') {
+      const b: any = await req.json().catch(() => ({}));
+      if (!local && !env.LEARN_HOST) return json({ error: 'not_found' }, 404);
+      const tok = randomHex(32);
+      const stub = env.BILLING.get(env.BILLING.idFromName('billing'));
+      const out: any = await stub.rpc(email, 'student_login_invite', { p_student: b.student, p_email: b.email, p_setup_hash: await sha256hex(tok) });
+      if (out.data) out.data.link = (local ? `http://${url.host}/learn/` : `https://${env.LEARN_HOST}/`) + `#setup=${tok}`;
+      return json(out, out.error ? 400 : 200);
+    }
     const rpc = /^\/api\/rpc\/([a-z_]+)$/.exec(url.pathname);
+    if (rpc && rpc[1] === 'student_login_invite') return json({ error: 'not_found' }, 404);
     if (rpc && req.method === 'POST') {
       const body = await req.text();
       if (body.length > 200_000) return json({ error: 'too_large' }, 413);
@@ -267,10 +285,21 @@ export class BillingDO extends DurableObject<Env> {
     console.log('restore by', actor, JSON.stringify(counts));
     return { data: counts };
   }
+  // صفحة الطالب: نداءات StudentAuth المسموحة بس، كل واحد transaction
+  async auth(op: string, ...args: unknown[]) {
+    const OPS = ['lookup', 'loginFailed', 'loginOk', 'setupInfo', 'setupFinish', 'creds', 'changePassword', 'session', 'me', 'logout'];
+    if (!OPS.includes(op)) return { error: 'not_found' };
+    try { return { data: this.db.tx(() => (new StudentAuth(this.db, () => new Date().toISOString()) as any)[op](...args)) ?? null }; }
+    catch (e) {
+      if (e instanceof BillingError) return { error: e.code };
+      console.error('auth', op, e instanceof Error ? e.message : String(e));
+      return { error: 'internal' };
+    }
+  }
   async calendarIcs(token: string) { return new Billing(this.db, 'calendar').calendarIcs(token); }
   async dump(): Promise<string> {
     const out: Record<string, unknown[]> = {};
-    for (const { name } of this.db.all("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name not like '_cf_%'")) {
+    for (const { name } of this.db.all("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name not like '_cf_%' and name not in ('student_sessions', 'auth_throttle')")) {
       out[name] = this.db.all(`select * from "${name}"`);
     }
     return JSON.stringify({ at: new Date().toISOString(), tables: out });

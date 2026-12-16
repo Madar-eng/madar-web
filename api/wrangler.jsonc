@@ -18,13 +18,13 @@
   "env": {
     "staging": {
       "name": "madar-billing-staging",
-      "routes": [{ "pattern": "billing-staging.madareng.net", "custom_domain": true }, { "pattern": "cal-staging.madareng.net", "custom_domain": true }],
+      "routes": [{ "pattern": "billing-staging.madareng.net", "custom_domain": true }, { "pattern": "cal-staging.madareng.net", "custom_domain": true }, { "pattern": "learn-staging.madareng.net", "custom_domain": true }],
       "workers_dev": false,
       "preview_urls": false,
       "durable_objects": { "bindings": [{ "name": "BILLING", "class_name": "BillingDO" }] },
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "madar-billing-staging" }, { "binding": "APP_FILES", "bucket_name": "madar-files-staging" }],
       "triggers": { "crons": ["0 0 * * *"] },
-      "vars": { "STAGING": "1", "CAL_HOST": "cal-staging.madareng.net" }
+      "vars": { "STAGING": "1", "CAL_HOST": "cal-staging.madareng.net", "LEARN_HOST": "learn-staging.madareng.net" }
     }
   }
 }

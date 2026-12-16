@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Madar Eng.</title>
+<style>
+:root{color-scheme:light;--bg:#f6f7f9;--surface:#fff;--line:#e3e6ea;--grid:#eceef1;--text:#191919;--text2:#666;--accent:#257de0;--series:#257de0;--bad:#d03b3c;--good:#0b7a1e;--shadow:0 1px 2px rgba(0,0,0,.06)}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111214;--surface:#191919;--line:#2c2e33;--grid:#26282c;--text:#efefef;--text2:#9c9c9c;--accent:#338ced;--series:#338ced;--bad:#eb6263;--good:#0aac23;--shadow:none}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans Arabic",Tahoma,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--line)}
+header b{font-size:17px}
+header .sp{flex:1}
+button,.btn{font:inherit;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:8px;padding:7px 12px;cursor:pointer}
+button.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.6;cursor:default}
+.link{border:0;background:none;color:var(--accent);padding:4px 6px}
+main{max-width:880px;margin:0 auto;padding:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px;box-shadow:var(--shadow)}
+.narrow{max-width:400px;margin:40px auto}
+label{display:block;font-size:13px;color:var(--text2);margin:12px 0 4px}
+input{width:100%;font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text)}
+.err{color:var(--bad);font-size:14px;min-height:20px;margin-top:8px}
+.muted{color:var(--text2);font-size:13px}
+h1{font-size:20px;margin:0 0 4px}
+h2{font-size:16px;margin:0 0 10px}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin:6px 0 14px;padding-bottom:2px}
+.tabs button{white-space:nowrap;border-radius:999px}
+.tabs button[aria-selected=true]{background:var(--text);color:var(--surface);border-color:var(--text)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.tile .v{font-size:26px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}
+.tile .k{font-size:13px;color:var(--text2)}
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart .ax{fill:var(--text2);font-size:11px}
+.chart .gl{stroke:var(--grid);stroke-width:1}
+.chart .base{stroke:var(--line);stroke-width:1}
+.chart .bar{fill:var(--series)}
+.chart .hit{fill:transparent;cursor:default}
+.chart .hit:hover+.bar,.chart g:hover .bar{opacity:.85}
+.tip{position:absolute;pointer-events:none;background:var(--text);color:var(--surface);font-size:12px;padding:6px 8px;border-radius:6px;white-space:nowrap;unicode-bidi:plaintext;transform:translate(-50%,-100%);display:none;z-index:2}
+.rows{display:flex;flex-direction:column;gap:10px}
+.row .top{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.track{height:8px;background:var(--grid);border-radius:4px;margin-top:4px;overflow:hidden}
+.fill{height:100%;background:var(--series);border-radius:4px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:start;padding:8px 6px;border-bottom:1px solid var(--line)}
+th{color:var(--text2);font-weight:500;font-size:13px}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.ok{color:var(--good)}.no{color:var(--bad)}
+.empty{color:var(--text2);font-size:14px;padding:8px 0}
+.switch{margin-top:12px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><b id="brand">Madar Eng.</b><span class="sp"></span><button class="link" id="lang">العربية</button><span id="who"></span></header>
+<main id="app"><p class="muted">…</p></main>
+<div class="tip" id="tip"></div>
+<script src="learn.js"></script>
+</body>
+</html>
