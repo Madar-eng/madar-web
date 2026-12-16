@@ -210,8 +210,10 @@ document.addEventListener('change', async e => {
       ${line(r.topics, arCount(r.topics, 'موضوع', 'موضوعان', 'مواضيع', 'موضوعًا'))}${line(r.quizzes, `${arCount(r.quizzes, 'كويز', 'كويزان', 'كويزات', 'كويزًا')} (${qCount(r.questions)})`)}
       ${line(r.jobs.length, `ملفات وصور: نُسخ ${ok}${bad ? `، وتعذّر ${bad}` : ''}`)}${line(r.settings, arCount(r.settings, 'إعداد', 'إعدادان', 'إعدادات', 'إعدادًا'))}
       ${line(r.tickets + r.messages, `الدعم: ${arCount(r.tickets, 'تذكرة', 'تذكرتان', 'تذاكر', 'تذكرة', true)} و${arCount(r.messages, 'رسالة', 'رسالتان', 'رسائل', 'رسالة', true)}`)}
+      ${line(r.students_created + r.students_matched, `الطلاب: ${arCount(r.students_matched || 0, 'طالب موجود', 'طالبان موجودان', 'طلاب موجودين', 'طالبًا موجودًا')} و${arCount(r.students_created || 0, 'طالب جديد', 'طالبان جديدان', 'طلاب جدد', 'طالبًا جديدًا')}`)}
+      ${line(r.attempts + r.progress + r.notes + r.review, `نشاطهم: ${arCount(r.attempts || 0, 'محاولة', 'محاولتان', 'محاولات', 'محاولة', true)}، و${arCount(r.progress || 0, 'تقدّم في موضوع', 'تقدّم في موضوعين', 'تقدّم في مواضيع', 'تقدّم في موضوع')}، و${arCount(r.notes || 0, 'ملاحظة', 'ملاحظتان', 'ملاحظات', 'ملاحظة', true)}، و${arCount(r.review || 0, 'سؤال للمراجعة', 'سؤالان للمراجعة', 'أسئلة للمراجعة', 'سؤالًا للمراجعة')}`)}
       ${line(r.skipped_group_topics, `لم تُنسخ ${arCount(r.skipped_group_topics, 'تسجيل لمجموعة', 'تسجيلان لمجموعات', 'تسجيلات لمجموعات', 'تسجيلًا لمجموعات')} (المجموعات هنا مختلفة).`)}
-      ${r.courses + r.chapters + r.topics + r.quizzes + r.jobs.length + r.tickets + r.messages + r.settings ? '' : '<div>لا جديد: كل شيء منسوخ من قبل.</div>'}`);
+      ${r.courses + r.chapters + r.topics + r.quizzes + r.jobs.length + r.tickets + r.messages + r.settings + (r.students_created || 0) + (r.attempts || 0) ? '' : '<div>لا جديد: كل شيء منسوخ من قبل.</div>'}`);
     S.cList = null; S.supD = null; S.setD = null;
     if (!S.ccur) cListLoad();
   } catch (x) { say(`<span style="color:var(--bad)">${esc(x.message)}</span>`); }

@@ -362,6 +362,48 @@ create table if not exists support_seen (
   seen_at text not null
 );
 -- نسخ محتوى التطبيق الحالي من Supabase: المعرّف هناك ← المعرّف هنا، عشان النسخ يتعاد من غير تكرار
+-- نشاط الطالب في التطبيق (المرحلة 3، نفس جداول Supabase): التقدّم في المواضيع، والملاحظات، ومراجعة الأخطاء، وأيام المذاكرة
+create table if not exists topic_progress (
+  student_id text not null references students(id),
+  topic_id text not null references topics(id),
+  position_seconds integer not null default 0,
+  duration_seconds integer,
+  watched_seconds integer not null default 0,
+  completed integer not null default 0 check (completed in (0, 1)),
+  completed_at text,
+  updated_at text not null,
+  primary key (student_id, topic_id)
+);
+create table if not exists student_notes (
+  id text primary key,
+  student_id text not null references students(id),
+  topic_id text references topics(id),
+  kind text not null default 'video',
+  position_seconds integer,
+  page integer,
+  file_id text,
+  body text not null check (length(body) between 1 and 5000),
+  ext_id text unique,
+  created_at text not null,
+  updated_at text not null
+);
+create index if not exists student_notes_idx on student_notes(student_id, topic_id);
+create table if not exists review_state (
+  student_id text not null references students(id),
+  question_id text not null references quiz_questions(id),
+  box integer not null default 1,
+  next_review_at text,
+  attempts integer not null default 0,
+  last_result integer,
+  updated_at text not null,
+  primary key (student_id, question_id)
+);
+create table if not exists study_days (
+  student_id text not null references students(id),
+  day text not null,
+  seconds integer not null default 0,
+  primary key (student_id, day)
+);
 create table if not exists import_map (
   source text not null,
   kind text not null,

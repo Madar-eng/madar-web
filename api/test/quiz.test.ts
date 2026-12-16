@@ -120,6 +120,29 @@ test('الإعدادات والدعم ونسخ محتوى التطبيق', () =>
   r = rpc('app_import', { p_doc: doc });
   ok(r.courses + r.chapters + r.topics + r.quizzes + r.tickets + r.messages === 0 && r.jobs.length === 0, 'إعادة النسخ من غير تكرار');
   ok((rpc('content_courses') as any[]).length === 1, 'مادة واحدة');
+  // نسخة الإنتاج: مصدر تاني، نفس المادة (بالكود)، والطلاب ونشاطهم
+  const PZ = U(120), PQ = U(121), PL = U(122), PH = U(123), PS = U(124), PA = U(125);
+  const prod = {
+    format: 'madar-app-content', version: 1, source: 'supabase-prod',
+    courses: [{ id: U(119), code: 'AECH2142', title: 'Basic Fluid', published: true, chapters: [{ id: PH, title: 'Lessons' }],
+      lessons: [{ id: PL, chapter_id: PH, title: 'Test', video_provider: 'vdocipher', video_id: 'abc123', published: true }],
+      quizzes: [{ id: PZ, title: 'Prod quiz', status: 'published', questions: [{ id: PQ, text: 'Q?', options: ['a', 'b'], correct: 1, points: 2, type: 'mcq' }] }] }],
+    students: [{ id: PS, email: 'Prod.Student@Example.com', full_name: 'Prod Student', phone: '+97450000001',
+      attempts: [{ id: PA, quiz_id: PZ, score: 0, total_points: 2, percent: 0, passed: false, submitted_at: '2026-12-01T10:00:00Z',
+        answers: [{ question_id: PQ, selected: 0, is_correct: false, points: 0 }] }],
+      progress: [{ lesson_id: PL, position: 120, duration: 600, watched: 300, completed: false, updated_at: '2026-12-01T10:00:00Z' }],
+      notes: [{ id: U(126), lesson_id: PL, kind: 'video', position: 60, body: 'remember this' }],
+      review: [{ question_id: PQ, box: 1, attempts: 1, last_result: false }], study_days: [{ day: '2026-12-01', seconds: 900 }] },
+      { id: U(127), email: null, full_name: 'Idle', attempts: [], progress: [], notes: [], review: [], study_days: [] }],
+    settings: {}, support: [],
+  };
+  r = rpc('app_import', { p_doc: prod });
+  ok(r.courses === 0 && r.topics === 1 && r.quizzes === 1 && r.students_created === 1 && r.attempts === 1 && r.answers === 1, 'نسخة الإنتاج في نفس المادة، وطالب جديد بمحاولته');
+  ok(r.progress === 1 && r.notes === 1 && r.review === 1 && r.study_days === 1, 'التقدّم والملاحظات والمراجعة');
+  const ps = (rpc('students_list') as any[]).find((x: any) => x.full_name === 'Prod Student');
+  ok(ps && (rpc('student_login_get', { p_student: ps.id }) as any).email === 'prod.student@example.com', 'إيميل الدخول من غير كلمة مرور');
+  r = rpc('app_import', { p_doc: prod });
+  ok(r.students_matched === 1 && r.students_created === 0 && r.attempts === 0 && r.notes === 0 && r.topics === 0, 'إعادة نسخة الإنتاج من غير تكرار');
   // الدعم
   const T: any[] = rpc('support_list', {}) as any[];
   ok(T.length === 1 && T[0].status === 'open' && T[0].last_body === 'Hello', 'قايمة الدعم');

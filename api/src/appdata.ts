@@ -90,14 +90,17 @@ export class AppData {
   }
 
   // ---------------------------------------------------------------- نسخ محتوى التطبيق الحالي
-  private mapped(kind: string, ext: string): string | undefined { return this.one('select local_id from import_map where source = ? and kind = ? and ext_id = ?', SRC, kind, ext)?.local_id; }
-  private map(kind: string, ext: string, local: string) { this.db.run('insert or replace into import_map (source, kind, ext_id, local_id) values (?, ?, ?, ?)', SRC, kind, ext, local); }
+  // كل مصدر (تجربة Supabase أو إنتاجه) ليه أرقامه، فالنسخ من الاتنين ما بيخلطش
+  private src = SRC;
+  private mapped(kind: string, ext: string): string | undefined { return this.one('select local_id from import_map where source = ? and kind = ? and ext_id = ?', this.src, kind, ext)?.local_id; }
+  private map(kind: string, ext: string, local: string) { this.db.run('insert or replace into import_map (source, kind, ext_id, local_id) values (?, ?, ?, ?)', this.src, kind, ext, local); }
   private alive(table: string, id: string | undefined) { return id && this.one(`select id from ${table} where id = ? and deleted_at is null`, id) ? id : undefined; }
 
   // بيرجّع قايمة الملفات والصور اللي لسه محتاجة تتنسخ على R2 (الـ Worker بينسخها واحد واحد بـ app_import_file)
   app_import(a: { p_doc: any }) {
     const d = a.p_doc;
     if (!d || d.format !== 'madar-app-content' || d.version !== 1 || !Array.isArray(d.courses)) fail('bad_import');
+    this.src = d.source === 'supabase-prod' ? 'supabase-prod' : SRC;
     const now = this.nowIso();
     const n = { courses: 0, chapters: 0, topics: 0, quizzes: 0, questions: 0, skipped_group_topics: 0, settings: 0, tickets: 0, messages: 0 };
     const jobs: any[] = [];
@@ -207,7 +210,89 @@ export class AppData {
         n.messages++;
       }
     }
-    return { ...n, jobs };
+    const st = this.importStudents(d.students, now);
+    return { ...n, ...st, jobs };
+  }
+
+  // الطلاب ونشاطهم: كل حساب بيتربط بطالب موجود (بـ user_id، أو الإيميل، أو التليفون)، ولو مش موجود بيتعمل طالب جديد بإيميل دخول من غير كلمة مرور
+  private importStudents(list: any, now: string) {
+    const n = { students_matched: 0, students_created: 0, attempts: 0, answers: 0, progress: 0, notes: 0, review: 0, study_days: 0 };
+    if (!Array.isArray(list)) return n;
+    for (const p of list) {
+      if (!isUuid(p?.id)) continue;
+      const email = typeof p.email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email.trim()) ? p.email.trim().toLowerCase() : null;
+      const phone = typeof p.phone === 'string' && /^\+[1-9][0-9]{7,14}$/.test(p.phone.replace(/[\s-]/g, '')) ? p.phone.replace(/[\s-]/g, '') : null;
+      let sid: string | undefined = this.mapped('student', p.id)
+        ?? this.one('select id from students where user_id = ?', p.id)?.id
+        ?? (email ? this.one('select student_id id from student_logins where email = ?', email)?.id : undefined)
+        ?? (phone ? this.one('select id from students where phone = ? order by created_at limit 1', phone)?.id : undefined);
+      if (sid && !this.one('select 1 x from students where id = ?', sid)) sid = undefined;
+      const active = (p.attempts?.length ?? 0) + (p.progress?.length ?? 0) + (p.notes?.length ?? 0) + (p.review?.length ?? 0);
+      if (!sid) {
+        if (!active && !email) continue;
+        sid = crypto.randomUUID();
+        this.db.run('insert into students (id, full_name, phone, user_id, notes, created_at) values (?, ?, ?, ?, ?, ?)', sid,
+          cut(p.full_name, 120) ?? email ?? 'Student', phone, this.one('select 1 x from students where user_id = ?', p.id) ? null : p.id, 'من التطبيق الحالي', now);
+        n.students_created++;
+      } else n.students_matched++;
+      this.map('student', p.id, sid);
+      if (email && !this.one('select 1 x from student_logins where student_id = ?', sid) && !this.one('select 1 x from student_logins where email = ?', email))
+        this.db.run('insert into student_logins (student_id, email, created_at, updated_at) values (?, ?, ?, ?)', sid, email, now, now);
+
+      for (const a of p.attempts ?? []) {
+        if (!isUuid(a?.id) || this.mapped('attempt', a.id)) continue;
+        const quiz = this.one('select id, course_id from quizzes where id = ?', this.mapped('quiz', String(a.quiz_id)) ?? '');
+        if (!quiz) continue;
+        const aid = crypto.randomUUID();
+        this.db.run(`insert into quiz_attempts (id, quiz_id, course_id, student_id, kind, score, total_points, percent, passed, submitted_at) values (?, ?, ?, ?, 'app', ?, ?, ?, ?, ?)`,
+          aid, quiz.id, quiz.course_id, sid, Number(a.score) || 0, Number(a.total_points) || 0, Number(a.percent) || 0, a.passed ? 1 : 0, a.submitted_at ?? now);
+        this.map('attempt', a.id, aid);
+        n.attempts++;
+        for (const w of a.answers ?? []) {
+          const q = this.one('select id from quiz_questions where quiz_id = ? and ext_id = ?', quiz.id, String(w.question_id));
+          if (!q) continue;
+          this.db.run('insert or ignore into quiz_answers (attempt_id, question_id, course_id, student_id, points_awarded, is_correct, response) values (?, ?, ?, ?, ?, ?, ?)',
+            aid, q.id, quiz.course_id, sid, Number(w.points) || 0, w.is_correct ? 1 : 0, w.selected == null ? null : JSON.stringify(w.selected));
+          n.answers++;
+        }
+      }
+      for (const g of p.progress ?? []) {
+        const tid = this.alive('topics', this.mapped('topic', String(g.lesson_id)));
+        if (!tid) continue;
+        const int = (v: unknown) => Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0;
+        this.db.run(`insert into topic_progress (student_id, topic_id, position_seconds, duration_seconds, watched_seconds, completed, completed_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?)
+          on conflict (student_id, topic_id) do update set position_seconds = excluded.position_seconds, duration_seconds = excluded.duration_seconds,
+            watched_seconds = max(topic_progress.watched_seconds, excluded.watched_seconds), completed = max(topic_progress.completed, excluded.completed),
+            completed_at = coalesce(topic_progress.completed_at, excluded.completed_at), updated_at = excluded.updated_at`,
+          sid, tid, int(g.position), g.duration == null ? null : int(g.duration), int(g.watched), g.completed ? 1 : 0, g.completed_at ?? null, g.updated_at ?? now);
+        n.progress++;
+      }
+      for (const x of p.notes ?? []) {
+        const body = cut(x.body, 5000);
+        if (!isUuid(x?.id) || !body || this.one('select 1 x from student_notes where ext_id = ?', x.id)) continue;
+        this.db.run(`insert into student_notes (id, student_id, topic_id, kind, position_seconds, page, body, ext_id, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          crypto.randomUUID(), sid, this.alive('topics', this.mapped('topic', String(x.lesson_id))) ?? null, cut(x.kind, 20) ?? 'video',
+          Number.isInteger(x.position) ? x.position : null, Number.isInteger(x.page) ? x.page : null, body, x.id, x.created_at ?? now, x.updated_at ?? now);
+        n.notes++;
+      }
+      for (const r of p.review ?? []) {
+        const q = this.one('select id from quiz_questions where ext_id = ? order by sort limit 1', String(r.question_id));
+        if (!q) continue;
+        this.db.run(`insert into review_state (student_id, question_id, box, next_review_at, attempts, last_result, updated_at) values (?, ?, ?, ?, ?, ?, ?)
+          on conflict (student_id, question_id) do update set box = excluded.box, next_review_at = excluded.next_review_at, attempts = excluded.attempts,
+            last_result = excluded.last_result, updated_at = excluded.updated_at`,
+          sid, q.id, Number.isInteger(r.box) ? r.box : 1, r.next_review_at ?? null, Number.isInteger(r.attempts) ? r.attempts : 0,
+          r.last_result == null ? null : (r.last_result === true || r.last_result === 1 || r.last_result === 'correct' ? 1 : 0), r.updated_at ?? now);
+        n.review++;
+      }
+      for (const day of p.study_days ?? []) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day?.day))) continue;
+        this.db.run('insert into study_days (student_id, day, seconds) values (?, ?, ?) on conflict (student_id, day) do update set seconds = max(study_days.seconds, excluded.seconds)',
+          sid, day.day, Math.max(0, Math.round(Number(day.seconds) || 0)));
+        n.study_days++;
+      }
+    }
+    return n;
   }
 
   // بعد ما الـ Worker ينسخ ملف أو صورة على R2
