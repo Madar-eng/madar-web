@@ -208,6 +208,133 @@ create table if not exists content_files (
 );
 create index if not exists content_files_course_idx on content_files(course_id);
 
+-- بنك الأسئلة والكويزات (src/quiz.ts). course_id على كل جدول عشان التقسيم بالمادة يبقى استعلام بسيط.
+create table if not exists qbank_questions (
+  id text primary key,                 -- external_id من ملفات الأسئلة على الماك
+  course_id text not null references courses(id),
+  chapter_no integer,
+  type text not null check (type in ('mcq', 'tf', 'numeric', 'essay')),
+  difficulty text not null default 'medium' check (difficulty in ('easy', 'medium', 'hard')),
+  points real not null default 1 check (points > 0),
+  text text not null,
+  options text,
+  answer text,
+  unit text,
+  explain text,
+  source text,
+  image_key text,
+  updated_at text not null,
+  deleted_at text
+);
+create index if not exists qbank_course_idx on qbank_questions(course_id, chapter_no);
+create table if not exists quizzes (
+  id text primary key,
+  course_id text not null references courses(id),
+  chapter_id text references chapters(id),
+  topic_id text references topics(id),
+  group_id text references class_groups(id),
+  title text not null check (length(title) between 1 and 200),
+  kind text not null check (kind in ('app', 'paper')),
+  status text not null default 'draft' check (status in ('draft', 'published', 'archived')),
+  time_limit_minutes integer check (time_limit_minutes is null or time_limit_minutes between 1 and 240),
+  pass_percent integer not null default 50 check (pass_percent between 0 and 100),
+  max_attempts integer,
+  shuffle integer not null default 1,
+  source text not null default 'bank' check (source in ('bank', 'supabase')),
+  ext_id text unique,
+  created_by text,
+  created_at text not null,
+  updated_at text not null,
+  deleted_at text
+);
+create index if not exists quizzes_course_idx on quizzes(course_id);
+create table if not exists quiz_questions (
+  id text primary key,
+  quiz_id text not null references quizzes(id),
+  course_id text not null references courses(id),
+  sort integer not null default 0,
+  bank_id text references qbank_questions(id),
+  chapter_no integer,
+  type text not null check (type in ('mcq', 'tf', 'numeric', 'essay')),
+  difficulty text,
+  points real not null check (points > 0),
+  text text not null,
+  options text,
+  answer text,
+  unit text,
+  explain text,
+  image_key text,
+  ext_id text,
+  src_image text
+);
+create index if not exists quiz_questions_quiz_idx on quiz_questions(quiz_id, sort);
+create table if not exists quiz_attempts (
+  id text primary key,
+  quiz_id text not null references quizzes(id),
+  course_id text not null references courses(id),
+  student_id text not null references students(id),
+  group_id text references class_groups(id),
+  kind text not null check (kind in ('app', 'paper')),
+  score real not null,
+  total_points real not null,
+  percent real not null,
+  passed integer not null default 0,
+  submitted_at text not null,
+  entered_by text
+);
+create index if not exists quiz_attempts_student_idx on quiz_attempts(student_id, course_id);
+create index if not exists quiz_attempts_quiz_idx on quiz_attempts(quiz_id);
+create table if not exists quiz_answers (
+  attempt_id text not null references quiz_attempts(id),
+  question_id text not null references quiz_questions(id),
+  course_id text not null references courses(id),
+  student_id text not null references students(id),
+  points_awarded real not null,
+  is_correct integer not null check (is_correct in (0, 1)),
+  response text,
+  primary key (attempt_id, question_id)
+);
+create index if not exists quiz_answers_student_idx on quiz_answers(student_id, course_id);
+-- إعدادات اللوحة (العلامة المائية، ورقم الواتساب، ...): key/value زي app_settings في Supabase
+create table if not exists settings (
+  key text primary key,
+  value text not null,
+  updated_at text not null
+);
+-- الدعم: تذكرة ورسايلها (زي support_tickets/support_messages في Supabase). student_id اختياري لحد دخول الطلبة.
+create table if not exists support_tickets (
+  id text primary key,
+  student_id text references students(id),
+  name text,
+  contact text,
+  category text not null check (length(category) between 1 and 40),
+  subject text not null check (length(subject) between 3 and 120),
+  status text not null default 'open' check (status in ('open', 'in_progress', 'resolved')),
+  ext_id text unique,
+  created_at text not null,
+  updated_at text not null,
+  resolved_at text
+);
+create index if not exists support_tickets_status_idx on support_tickets(status, updated_at);
+create table if not exists support_messages (
+  id text primary key,
+  ticket_id text not null references support_tickets(id),
+  is_staff integer not null default 0 check (is_staff in (0, 1)),
+  sender text,
+  body text not null check (length(body) between 1 and 3000),
+  attachment_key text,
+  ext_id text unique,
+  created_at text not null
+);
+create index if not exists support_messages_ticket_idx on support_messages(ticket_id, created_at);
+-- نسخ محتوى التطبيق الحالي من Supabase: المعرّف هناك ← المعرّف هنا، عشان النسخ يتعاد من غير تكرار
+create table if not exists import_map (
+  source text not null,
+  kind text not null,
+  ext_id text not null,
+  local_id text not null,
+  primary key (source, kind, ext_id)
+);
 create table if not exists audit_log (
   seq integer primary key autoincrement,
   at text not null,

@@ -9,6 +9,7 @@ import { verifyAccess } from './access.ts';
 export interface Env {
   BILLING: DurableObjectNamespace<BillingDO>;
   FILES: R2Bucket;               // الإيصالات والنسخ الاحتياطية
+  APP_FILES?: R2Bucket;          // staging بس: ملفات التطبيق الحالي (Supabase) للقراية وقت النسخ. الكود ما بيكتبش فيه أبدًا.
   ASSETS: Fetcher;
   ACCESS_TEAM: string;           // مثلًا madar.cloudflareaccess.com
   ACCESS_AUD: string;            // Application Audience (AUD) Tag
@@ -115,6 +116,56 @@ export default {
       if (out.error) await env.FILES.delete(key);
       return json(out, out.error ? 400 : 200);
     }
+    // بنك الأسئلة من الماك (qbank.py export): الصور على R2 تحت qbank/<المادة>/<sha256>، وبعدين الأسئلة في القاعدة
+    if (url.pathname === '/api/qbank-import' && req.method === 'POST') {
+      const len = Number(req.headers.get('content-length') ?? 0);
+      if (len > 40 * 1024 * 1024) return json({ error: 'too_large' }, 413);
+      let doc: any;
+      try { doc = await req.json(); } catch { return json({ error: 'bad_import' }, 400); }
+      if (doc?.format !== 'madar-qbank' || !Array.isArray(doc.questions)) return json({ error: 'bad_import' }, 400);
+      const stub = env.BILLING.get(env.BILLING.idFromName('billing'));
+      const found: any = await stub.rpc(email, 'qbank_course', { p_code: doc.course });
+      if (found.error) return json(found, 400);
+      const course = found.data.id as string;
+      const keys: Record<string, string> = {};
+      for (const [name, data] of Object.entries(doc.images ?? {})) {
+        const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(data));
+        if (!m) return json({ error: 'bad_image' }, 400);
+        const bytes = Uint8Array.from(atob(m[2]), ch => ch.charCodeAt(0));
+        if (bytes.length > 5 * 1024 * 1024) return json({ error: 'too_large' }, 413);
+        const key = `qbank/${course}/${await sha256(bytes)}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`;
+        if (!(await env.FILES.head(key))) await env.FILES.put(key, bytes, { httpMetadata: { contentType: `image/${m[1]}` } });
+        keys[name] = key;
+      }
+      const qs = doc.questions.map((q: any) => ({ ...q, image_key: q.image ? keys[q.image] ?? null : null }));
+      return json(await stub.rpc(email, 'qbank_import', { p_course: course, p_questions: qs }));
+    }
+    // نسخ محتوى التطبيق الحالي (staging بس): ملف أو صورة من R2 بتاع التطبيق لـ R2 هنا، واحد في كل طلب
+    if (url.pathname === '/api/app-import-file' && req.method === 'POST') {
+      if (env.STAGING !== '1' || !env.APP_FILES) return json({ error: 'not_found' }, 404);
+      const job = ((await req.json().catch(() => ({}))) as any).job ?? {};
+      const src = String(job.src_key ?? ''), course = String(job.course ?? '');
+      if (!/^[0-9a-f-]{36}$/.test(course) || !/^files\/[0-9a-f]{64}\.(pdf|png|jpe?g|webp)$/.test(src)) return json({ error: 'bad_import' }, 400);
+      const o = await env.APP_FILES.get(src);
+      if (!o) return json({ error: 'missing_file' }, 404);
+      const bytes = new Uint8Array(await o.arrayBuffer());
+      const ext = src.split('.').pop()!;
+      const pdf = job.kind === 'file';
+      if (pdf !== (ext === 'pdf')) return json({ error: 'bad_import' }, 400);
+      const key = pdf ? `content/${course}/${crypto.randomUUID()}.pdf` : `qbank/${course}/${await sha256(bytes)}.${ext}`;
+      const type = pdf ? 'application/pdf' : `image/${ext === 'jpg' ? 'jpeg' : ext}`;
+      await env.FILES.put(key, bytes, { httpMetadata: { contentType: type } });
+      const stub = env.BILLING.get(env.BILLING.idFromName('billing'));
+      const out: any = await stub.rpc(email, 'app_import_file', { p_job: job, p_key: key, p_size: bytes.length });
+      if (out.error && pdf) await env.FILES.delete(key);
+      return json(out, out.error ? 400 : 200);
+    }
+    const qi = /^\/api\/(qbank\/[0-9a-f-]{36}\/[0-9a-f]{64}\.(png|jpg|jpeg|webp))$/.exec(url.pathname);
+    if (qi && req.method === 'GET') {
+      const o = await env.FILES.get(qi[1]);
+      if (!o) return new Response('غير موجود', { status: 404 });
+      return new Response(o.body, { headers: { 'content-type': o.httpMetadata?.contentType ?? 'image/png', 'cache-control': 'private, max-age=86400' } });
+    }
     const cf = /^\/api\/(content\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.pdf)$/.exec(url.pathname);
     if (cf && req.method === 'GET') {
       const o = await env.FILES.get(cf[1]);
@@ -141,6 +192,10 @@ export default {
     await backup(env);
   },
 };
+
+async function sha256(b: Uint8Array) {
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join('');
+}
 
 async function backup(env: Env) {
   const stub = env.BILLING.get(env.BILLING.idFromName('billing'));

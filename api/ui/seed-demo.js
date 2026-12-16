@@ -94,7 +94,7 @@ export async function seedDemo(api) {
   await rpc('billing_adjust', { p_id: crypto.randomUUID(), p_student: studs[6], p_amount: -100, p_note: 'خصم الأخوين', p_on: today });
   // محتوى تجريبي: مادتان بفصول ومواضيع (بدون ملفات)، ومجموعة مربوطة بمادة وتسجيل لها
   const COURSES = [
-    { code: 'AECH 2142', title: 'Basic Fluid Mechanics', group: 2, chapters: [
+    { code: 'DEMO 2142', title: 'Basic Fluid Mechanics (demo)', group: 2, chapters: [
       ['Ch1 · Fluid Properties', ['Density and Specific Weight', 'Viscosity', 'Surface Tension']],
       ['Ch2 · Fluid Statics', ['Pressure at a Point', 'Manometers', 'Forces on Plane Surfaces', 'Buoyancy']],
       ['Ch3 · Bernoulli Equation', ['Streamlines', 'Bernoulli Applications']]] },

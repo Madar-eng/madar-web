@@ -3,14 +3,28 @@
 import { Billing, BillingError, type Db } from './billing.ts';
 import { SCHEMA, SCHEMA_VERSION } from './schema.ts';
 import { Content } from './content.ts';
+import { Quiz } from './quiz.ts';
+import { AppData } from './appdata.ts';
 
 export interface TxDb extends Db { tx<T>(fn: () => T): T; }
 
 // المحتوى: نفس القاعدة ونفس الـ transaction ونفس سجل التعديلات
 const C = (b: Billing) => (b as any).content as Content;
+const Q = (b: Billing) => (b as any).quiz as Quiz;
+const D = (b: Billing) => (b as any).appdata as AppData;
 const READ: Record<string, (b: Billing, a: any) => unknown> = {
   content_courses: b => C(b).content_courses(),
   content_course: (b, a) => C(b).content_course(a),
+  qbank_list: (b, a) => Q(b).qbank_list(a),
+  qbank_course: (b, a) => ({ id: Q(b).course_by_code(a.p_code) }),
+  quiz_list: (b, a) => Q(b).quiz_list(a),
+  quiz_get: (b, a) => Q(b).quiz_get(a),
+  quiz_results: (b, a) => Q(b).quiz_results(a),
+  student_quizzes: (b, a) => Q(b).student_quizzes(a),
+  settings_get: b => D(b).settings_get(),
+  support_list: (b, a) => D(b).support_list(a),
+  support_counts: b => D(b).support_counts(),
+  support_ticket: (b, a) => D(b).support_ticket(a),
   billing_groups: b => b.billing_groups(),
   billing_roster: (b, a) => b.billing_roster(a),
   billing_status: b => b.billing_status(),
@@ -42,6 +56,16 @@ const WRITE: Record<string, (b: Billing, a: any) => unknown> = {
   content_file_add: (b, a) => C(b).content_file_add(a),
   content_file_update: (b, a) => C(b).content_file_update(a),
   group_set_course: (b, a) => C(b).group_set_course(a),
+  qbank_import: (b, a) => Q(b).qbank_import(a),
+  quiz_save: (b, a) => Q(b).quiz_save(a),
+  quiz_delete: (b, a) => Q(b).quiz_delete(a),
+  quiz_results_save: (b, a) => Q(b).quiz_results_save(a),
+  settings_save: (b, a) => D(b).settings_save(a),
+  support_reply: (b, a) => D(b).support_reply(a),
+  support_status: (b, a) => D(b).support_status(a),
+  support_link_student: (b, a) => D(b).support_link_student(a),
+  app_import: (b, a) => D(b).app_import(a),
+  app_import_file: (b, a) => D(b).app_import_file(a),
   calendar_reset: b => b.calendar_reset(),
   group_file_add: (b, a) => b.group_file_add(a),
   group_file_update: (b, a) => b.group_file_update(a),
@@ -93,7 +117,10 @@ function splitSql(sql: string): string[] {
 export function call(db: TxDb, actor: string, name: string, args: unknown, opts: { staging: boolean; now?: () => string }) {
   const a = args && typeof args === 'object' ? args : {};
   const b = new Billing(db, actor, opts.now);
-  (b as any).content = new Content(db, opts.now ?? (() => new Date().toISOString()));
+  const nowIso = opts.now ?? (() => new Date().toISOString());
+  (b as any).content = new Content(db, nowIso);
+  (b as any).quiz = new Quiz(db, nowIso, actor);
+  (b as any).appdata = new AppData(db, nowIso, actor);
   if (READ[name]) return db.tx(() => READ[name](b, a));
   const w = WRITE[name] ?? (opts.staging ? STAGING[name] && ((bb: Billing, x: any) => STAGING[name](db, x)) : undefined);
   if (!w) throw new BillingError('not_found');
