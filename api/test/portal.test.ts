@@ -1,0 +1,183 @@
+// صفحة الطالب بعد الدخول: الدعم (رد الأدمن بيوصل)، والمحتوى والملفات بالصلاحيات، وكويزات التطبيق، وإعدادات التطبيق، وتوكن التطبيق
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { harness } from './nodedb.ts';
+import { StudentAuth } from '../src/student.ts';
+import { Portal, publicSettings } from '../src/portal.ts';
+import { BillingError } from '../src/billing.ts';
+import { learn, sha256hex, randomHex } from '../src/learn.ts';
+
+const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const ORIGIN = 'https://learn.test';
+
+function setup() {
+  const h = harness();
+  const now = () => new Date().toISOString();
+  const wrap = (fn: () => unknown) => { try { return { data: h.db.tx(fn) ?? null }; } catch (e) { if (e instanceof BillingError) return { error: e.code }; throw e; } };
+  const r2 = new Map<string, string>();
+  const env: any = {
+    BILLING: { idFromName: () => 0, get: () => ({
+      auth: async (op: string, ...a: unknown[]) => wrap(() => (new StudentAuth(h.db, now) as any)[op](...a)),
+      portal: async (sh: string, op: string, ...a: unknown[]) => {
+        try { return h.db.tx(() => { const me = new StudentAuth(h.db, now).session(sh); if (!me) return { error: 'signed_out' }; return { data: (new Portal(h.db, now, me) as any)[op](...a) ?? null }; }); }
+        catch (e) { if (e instanceof BillingError) return { error: e.code }; throw e; }
+      },
+      publicSettings: async () => publicSettings(h.db),
+    }) },
+    ASSETS: { fetch: async () => new Response('page') },
+    FILES: { get: async (k: string) => r2.has(k) ? { body: r2.get(k), httpMetadata: { contentType: 'image/png' } } : null },
+  };
+  const jar: Record<string, string> = {};
+  const req = async (who: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
+    const hd: Record<string, string> = { ...headers };
+    if (jar[who] && !hd.authorization) hd.cookie = `madar_s=${jar[who]}`;
+    if (body !== undefined && !hd['x-madar-client'] && !hd.origin) hd.origin = ORIGIN;
+    const r = await learn(new Request(ORIGIN + path, { method: body === undefined ? 'GET' : 'POST', headers: hd, body: body === undefined ? undefined : JSON.stringify(body) }), env, new URL(ORIGIN + path), '', true);
+    const sc = r.headers.get('set-cookie');
+    if (sc) jar[who] = /madar_s=([0-9a-f]*)/.exec(sc)![1];
+    const ct = r.headers.get('content-type') ?? '';
+    return { status: r.status, body: ct.includes('json') ? await r.json() as any : await r.text(), headers: r.headers };
+  };
+  const signIn = async (who: string, student: string, email: string) => {
+    const tok = randomHex(32);
+    h.rpc('student_login_invite', { p_student: student, p_email: email, p_setup_hash: await sha256hex(tok) });
+    assert.equal((await req(who, '/api/setup', { token: tok, password: 'password 123' })).status, 200);
+  };
+  return { ...h, r2, req, signIn };
+}
+
+function world(t: ReturnType<typeof setup>) {
+  const aech = (t.rpc('course_save', { p_code: 'AECH 2142', p_title: 'Fluids' }) as any).id;
+  const heat = (t.rpc('course_save', { p_code: 'MECH 3310', p_title: 'Heat' }) as any).id;
+  const ch1 = (t.rpc('chapter_save', { p_course: aech, p_title: 'Ch1' }) as any).id;
+  const ga = (t.rpc('group_create', { title: 'Fluid A', default_rate_per_hour: 150 }) as any).id;
+  const gb = (t.rpc('group_create', { title: 'Fluid B', default_rate_per_hour: 150 }) as any).id;
+  const gh = (t.rpc('group_create', { title: 'Heat', default_rate_per_hour: 150 }) as any).id;
+  t.rpc('group_set_course', { p_group: ga, p_course: aech });
+  t.rpc('group_set_course', { p_group: gb, p_course: aech });
+  t.rpc('group_set_course', { p_group: gh, p_course: heat });
+  for (const n of [1, 2]) t.rpc('student_create', { id: U(n), full_name: `S${n}`, phone: '+97455551234' });
+  t.rpc('member_upsert', { group_id: ga, student_id: U(1) });
+  t.rpc('member_upsert', { group_id: gb, student_id: U(2) });
+  t.rpc('member_upsert', { group_id: gh, student_id: U(2) });
+  const topic = (extra: any) => (t.rpc('topic_save', { p_course: aech, p_chapter: ch1, p_title: 'T', ...extra }) as any).id;
+  const pub = topic({ p_title: 'Published', p_video: 'dQw4w9WgXcQ' });
+  const draft = topic({ p_title: 'Draft' });
+  const recA = (t.rpc('topic_save', { p_course: aech, p_group: ga, p_title: 'Rec A' }) as any).id;
+  const recB = (t.rpc('topic_save', { p_course: aech, p_group: gb, p_title: 'Rec B' }) as any).id;
+  for (const id of [pub, recA, recB]) t.rpc('topic_publish', { p_id: id, p_published: true });
+  const file = (extra: any) => (t.rpc('content_file_add', { p_course: aech, p_title: 'F', p_key: `content/${aech}/${crypto.randomUUID()}.pdf`, p_size: 10, ...extra }) as any).id;
+  const files = { course: file({ p_title: 'Syllabus' }), pub: file({ p_topic: pub, p_title: 'Pub notes' }), draft: file({ p_topic: draft, p_title: 'Draft notes' }), recB: file({ p_topic: recB, p_title: 'B notes' }) };
+  return { aech, heat, ch1, ga, gb, gh, pub, draft, recA, recB, files };
+}
+
+test('المحتوى والملفات والفيديو بالصلاحيات', async () => {
+  const t = setup(), w = world(t);
+  await t.signIn('s1', U(1), 's1@example.com');
+  let r = await t.req('s1', '/api/courses');
+  assert.deepEqual(r.body.data.map((c: any) => c.code), ['AECH 2142'], 'مواد مجموعاته بس');
+  assert.equal(r.body.data[0].topics, 1);
+  assert.equal(r.body.data[0].recordings, 1);
+  assert.equal((await t.req('s1', `/api/courses/${w.heat}`)).status, 404, 'مادة مش بتاعته');
+  const c = (await t.req('s1', `/api/courses/${w.aech}`)).body.data;
+  assert.deepEqual(c.chapters[0].topics.map((x: any) => x.title), ['Published'], 'المنشور بس');
+  assert.deepEqual(c.recordings.map((x: any) => x.title), ['Rec A'], 'تسجيل مجموعته بس');
+  assert.deepEqual(c.course_files.map((x: any) => x.title), ['Syllabus']);
+  assert.equal(c.chapters[0].topics[0].video.provider, 'youtube');
+  assert.ok(!JSON.stringify(c).includes('dQw4w9WgXcQ'), 'كود الفيديو مش في القايمة');
+  assert.ok(!JSON.stringify(c).includes('content/'), 'مفتاح R2 مش ظاهر');
+  // الملفات
+  const key = (id: string) => t.db.all('select r2_key from content_files where id = ?', id)[0].r2_key;
+  for (const f of Object.values(w.files)) t.r2.set(key(f), 'pdf');
+  assert.equal((await t.req('s1', `/api/files/${w.files.course}`)).status, 200);
+  assert.equal((await t.req('s1', `/api/files/${w.files.pub}`)).headers.get('content-type'), 'application/pdf');
+  assert.equal((await t.req('s1', `/api/files/${w.files.draft}`)).status, 404, 'ملف موضوع مش منشور');
+  assert.equal((await t.req('s1', `/api/files/${w.files.recB}`)).status, 404, 'ملف تسجيل مجموعة تانية');
+  // الفيديو
+  r = await t.req('s1', '/api/video', { topic: w.pub });
+  assert.equal(r.body.data.youtube_id, 'dQw4w9WgXcQ');
+  assert.equal(r.body.data.watermark.text, 'S1 • +974•••234');
+  assert.equal((await t.req('s1', '/api/video', { topic: w.recB })).status, 404);
+  // لو ساب المجموعة: كله بيقفل
+  t.rpc('member_update', { group_id: w.ga, student_id: U(1), values: { left_on: '2020-01-01' } });
+  assert.deepEqual((await t.req('s1', '/api/courses')).body.data, []);
+  assert.equal((await t.req('s1', `/api/files/${w.files.course}`)).status, 404);
+  // من غير دخول
+  assert.equal((await t.req('nobody', '/api/courses')).status, 401);
+  assert.equal((await t.req('nobody', `/api/files/${w.files.course}`)).status, 401);
+});
+
+test('كويزات التطبيق: من غير إجابات، والتصحيح هنا، وبتظهر في الشاشة', async () => {
+  const t = setup(), w = world(t);
+  const q = (id: string, type: string, extra: any) => ({ id, chapter_no: 1, type, difficulty: 'easy', points: 1, text: id, explain: 'because', ...extra });
+  t.rpc('qbank_import', { p_course: w.aech, p_questions: [q('m1', 'mcq', { options: ['a', 'b', 'c'], answer: 2 }), q('t1', 'tf', { answer: false }), q('m2', 'mcq', { options: ['x', 'y'], answer: 0 })] });
+  const z = (t.rpc('quiz_save', { p_course: w.aech, p_title: 'App quiz', p_kind: 'app', p_questions: ['m1', 't1', 'm2'], p_published: true }) as any).id;
+  const zb = (t.rpc('quiz_save', { p_course: w.aech, p_group: w.gb, p_title: 'Only B', p_kind: 'app', p_questions: ['m1'], p_published: true }) as any).id;
+  const draft = (t.rpc('quiz_save', { p_course: w.aech, p_title: 'Draft', p_kind: 'app', p_questions: ['m2'] }) as any).id;
+  await t.signIn('s1', U(1), 's1@example.com');
+  const c = (await t.req('s1', `/api/courses/${w.aech}`)).body.data;
+  assert.deepEqual(c.quizzes.map((x: any) => x.title), ['App quiz'], 'المنشور ولمجموعته بس');
+  assert.equal((await t.req('s1', `/api/quizzes/${zb}`)).status, 404);
+  assert.equal((await t.req('s1', `/api/quizzes/${draft}`)).status, 404);
+  const g = (await t.req('s1', `/api/quizzes/${z}`)).body.data;
+  assert.equal(g.questions.length, 3);
+  assert.ok(g.questions.every((x: any) => !('answer' in x) && !('explain' in x)), 'الإجابة مش في الأسئلة');
+  const ids = g.questions.map((x: any) => x.id);
+  const r = (await t.req('s1', `/api/quizzes/${z}/submit`, { answers: { [ids[0]]: 2, [ids[1]]: true } })).body.data;
+  assert.equal(r.score, 1); assert.equal(r.total, 3); assert.equal(r.percent, 33.3); assert.equal(r.passed, false);
+  assert.deepEqual(r.review.map((x: any) => x.ok), [true, false, false]);
+  assert.equal(r.review[1].correct, false);
+  const me = (await t.req('s1', '/api/me')).body.data;
+  assert.equal(me.courses[0].quizzes[0].kind, 'app');
+  assert.deepEqual(me.courses[0].chapters, [{ chapter_no: 1, answered: 2, wrong: 1 }], 'اللي ما اتجاوبش مش محسوب غلط في الفصل');
+  assert.equal((t.rpc('quiz_list', { p_course: w.aech }) as any).find((x: any) => x.id === z).attempts, 1, 'بتظهر في اللوحة');
+});
+
+test('الدعم: الطالب بيفتح تذكرة، والأدمن بيرد، والرد بيوصله', async () => {
+  const t = setup(); world(t);
+  await t.signIn('s1', U(1), 's1@example.com');
+  await t.signIn('s2', U(2), 's2@example.com');
+  assert.equal((await t.req('s1', '/api/support', { category: 'payment', subject: 'Hi', body: 'x' })).body.error, 'bad_category');
+  let r = await t.req('s1', '/api/support', { category: 'video', subject: 'Video does not play', body: 'Chapter 2 video is black.' });
+  assert.equal(r.status, 200);
+  const id = r.body.data.ticket.id;
+  const adm: any = t.rpc('support_list', {});
+  assert.equal(adm[0].name, 'S1'); assert.equal(adm[0].student_id, U(1));
+  t.rpc('support_reply', { p_ticket: id, p_body: 'Try again now please.' });
+  r = await t.req('s1', '/api/support');
+  assert.equal(r.body.data[0].unread, 1);
+  assert.equal(r.body.data[0].status, 'in_progress');
+  r = await t.req('s1', `/api/support/${id}`);
+  assert.deepEqual(r.body.data.messages.map((m: any) => m.from_staff), [false, true]);
+  assert.ok(!JSON.stringify(r.body.data).includes('admin@test'), 'إيميل الأدمن مش ظاهر');
+  assert.equal((await t.req('s1', '/api/support')).body.data[0].unread, 0, 'اتقرت');
+  assert.equal((await t.req('s2', `/api/support/${id}`)).status, 404, 'طالب تاني');
+  assert.equal((await t.req('s2', `/api/support/${id}/reply`, { body: 'hack' })).status, 404);
+  t.rpc('support_status', { p_ticket: id, p_status: 'resolved' });
+  await t.req('s1', `/api/support/${id}/reply`, { body: 'Still black.' });
+  assert.equal((t.rpc('support_ticket', { p_id: id }) as any).ticket.status, 'open', 'رد الطالب بيفتحها تاني');
+  for (let i = 0; i < 2; i++) await t.req('s1', '/api/support', { category: 'other', subject: `Q ${i}`, body: 'q' });
+  assert.equal((await t.req('s1', '/api/support', { category: 'other', subject: 'Q 3', body: 'q' })).body.error, 'too_many_open');
+});
+
+test('إعدادات التطبيق وتوكن التطبيق', async () => {
+  const t = setup(); world(t);
+  t.rpc('settings_save', { p_values: { whatsapp_number: '+97455550000', wm_alpha: '0.5', price_monthly: '400' } });
+  const s = (await t.req('x', '/api/app-settings')).body.data;
+  assert.equal(s.whatsapp_number, '+97455550000'); assert.equal(s.wm_alpha, '0.5'); assert.equal(s.wm_color, '#FF0000');
+  assert.ok(!('price_monthly' in s) && !('fawran_alias' in s), 'من غير أسعار ولا دفع');
+  // التطبيق: من غير Origin ومن غير كوكي، والتوكن في الرد
+  const tok = randomHex(32);
+  t.rpc('student_login_invite', { p_student: U(1), p_email: 's1@example.com', p_setup_hash: await sha256hex(tok) });
+  const APP = { 'x-madar-client': 'app' };
+  let r = await t.req('app', '/api/setup', { token: tok, password: 'password 123' }, APP);
+  assert.equal(r.headers.get('set-cookie'), null);
+  r = await t.req('app', '/api/login', { email: 's1@example.com', password: 'password 123' }, APP);
+  const bearer = r.body.data.token;
+  assert.match(bearer, /^[0-9a-f]{64}$/);
+  assert.equal((await t.req('app', '/api/courses', undefined, { ...APP, authorization: `Bearer ${bearer}` })).status, 200);
+  assert.equal((await t.req('app', '/api/courses', undefined, { authorization: `Bearer ${bearer}` })).status, 401, 'Bearer للتطبيق بس');
+  assert.equal((await t.req('web', '/api/login', { email: 's1@example.com', password: 'password 123' }, { origin: 'https://evil.test' })).status, 403);
+  await t.req('app', '/api/logout', {}, { ...APP, authorization: `Bearer ${bearer}` });
+  assert.equal((await t.req('app', '/api/courses', undefined, { ...APP, authorization: `Bearer ${bearer}` })).status, 401);
+});

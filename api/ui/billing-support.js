@@ -6,7 +6,7 @@ const SUP_CAT = { login: 'الدخول', payment: 'الدفع', subscription: '�
 const SUP_ST = { open: ['مفتوحة', 'pending'], in_progress: ['قيد المتابعة', ''], resolved: ['محلولة', 'approved'] };
 const supPill = s => `<span class="pill ${SUP_ST[s]?.[1] || ''}">${SUP_ST[s]?.[0] || esc(s)}</span>`;
 const dtAr = iso => { try { return new Date(iso).toLocaleString('ar-QA-u-nu-latn', { timeZone: 'Asia/Qatar', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }); } catch { return iso; } };
-const SUP_NOTE = '<div class="mut" style="margin:0 2px 10px">هذه نسخة من تذاكر التطبيق الحالي. الردّ هنا لا يصل إلى الطالب في التطبيق إلى أن ينتقل دخول الطلاب إلى Cloudflare، فالردّ الفعلي ما زال من لوحة madareng.net.</div>';
+const SUP_NOTE = '<div class="mut" style="margin:0 2px 10px">التذاكر المرتبطة بطالب لديه حساب دخول هنا يصله الردّ في صفحة الطلاب. أما التذاكر المنسوخة من التطبيق الحالي فلا يصل ردّها إلى التطبيق، والردّ عليها ما زال من لوحة madareng.net.</div>';
 
 async function supLoad() {
   if (S.supBusy) return; S.supBusy = true;

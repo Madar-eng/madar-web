@@ -154,7 +154,7 @@ export class StudentAuth {
         where w.student_id = ? and w.course_id = ? group by qq.chapter_no order by qq.chapter_no is null, qq.chapter_no`, student, c.id);
       const sum = this.one('select round(avg(percent), 1) avg, max(percent) best from quiz_attempts where student_id = ? and course_id = ?', student, c.id);
       return {
-        code: c.code, title: c.title,
+        id: c.id, code: c.code, title: c.title,
         groups: groups.map(g => ({ title: g.title, left: !!g.left_on })),
         attendance: { total: att.total ?? 0, live: att.live ?? 0, video: att.video ?? 0, absent: att.absent ?? 0, hours: att.hours ?? 0 },
         quizzes: quizzes.map(q => ({ title: q.title, kind: q.kind, score: q.score, total: q.total_points, percent: q.percent, passed: !!q.passed, at: q.submitted_at })),

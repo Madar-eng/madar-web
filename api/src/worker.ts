@@ -6,6 +6,7 @@ import { type TxDb, migrate, call } from './rpc.ts';
 import { Billing, BillingError } from './billing.ts';
 import { verifyAccess } from './access.ts';
 import { StudentAuth } from './student.ts';
+import { Portal, publicSettings } from './portal.ts';
 import { learn, randomHex, sha256hex } from './learn.ts';
 
 export interface Env {
@@ -18,6 +19,7 @@ export interface Env {
   ADMIN_EMAIL: string;
   STAGING: string;
   CAL_HOST?: string;              // عنوان رابط التقويم (من غير Access)
+  VDOCIPHER_API_SECRET?: string; // secret بيحطه أحمد (staging الأول). من غيره فيديو VdoCipher = video_unavailable
   LEARN_HOST?: string;            // صفحة الطالب (من غير Access، بدخول الطالب). staging بس لحد دلوقتي
   LOCAL_DEV?: string;            // .dev.vars بس
 }
@@ -44,7 +46,7 @@ export default {
     // صفحة الطالب: على عنوانها لوحده (وعلى الجهاز تحت /learn)، وما بتشوفش أي حاجة من الأدمن
     const learnLocal = local && (url.pathname === '/learn' || url.pathname.startsWith('/learn/'));
     if ((env.LEARN_HOST && url.host === env.LEARN_HOST) || learnLocal) return learn(req, env, url, learnLocal ? '/learn' : '', !local);
-    if (url.pathname === '/learn.html' || url.pathname === '/learn.js') return new Response('Not found', { status: 404 });
+    if (url.pathname === '/learn.html' || url.pathname === '/learn.js' || url.pathname === '/learn-more.js') return new Response('Not found', { status: 404 });
     const email = local ? 'local@dev' : await verifyAccess(req, env);
     if (!email) return new Response('غير مسموح', { status: 403 });
     // صفحة إدخال التجربة وأمر المسح على staging بس
@@ -296,6 +298,24 @@ export class BillingDO extends DurableObject<Env> {
       return { error: 'internal' };
     }
   }
+  // صفحة الطالب بعد الدخول: الجلسة بتحدد الطالب، والعملية من القايمة دي بس
+  async portal(sessionHash: string, op: string, ...args: unknown[]) {
+    const OPS = ['courses', 'course_get', 'course_ok', 'file_key', 'video', 'quiz_get', 'quiz_submit', 'tickets', 'ticket_get', 'ticket_create', 'ticket_reply'];
+    if (!OPS.includes(op)) return { error: 'not_found' };
+    const now = () => new Date().toISOString();
+    try {
+      return this.db.tx(() => {
+        const me = new StudentAuth(this.db, now).session(sessionHash);
+        if (!me) return { error: 'signed_out' };
+        return { data: (new Portal(this.db, now, me) as any)[op](...args) ?? null };
+      });
+    } catch (e) {
+      if (e instanceof BillingError) return { error: e.code };
+      console.error('portal', op, e instanceof Error ? e.message : String(e));
+      return { error: 'internal' };
+    }
+  }
+  async publicSettings() { return publicSettings(this.db); }
   async calendarIcs(token: string) { return new Billing(this.db, 'calendar').calendarIcs(token); }
   async dump(): Promise<string> {
     const out: Record<string, unknown[]> = {};

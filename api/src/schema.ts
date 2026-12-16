@@ -356,6 +356,11 @@ create table if not exists support_messages (
   created_at text not null
 );
 create index if not exists support_messages_ticket_idx on support_messages(ticket_id, created_at);
+-- آخر مرة الطالب فتح التذكرة (عشان علامة «رد جديد»)
+create table if not exists support_seen (
+  ticket_id text primary key references support_tickets(id),
+  seen_at text not null
+);
 -- نسخ محتوى التطبيق الحالي من Supabase: المعرّف هناك ← المعرّف هنا، عشان النسخ يتعاد من غير تكرار
 create table if not exists import_map (
   source text not null,

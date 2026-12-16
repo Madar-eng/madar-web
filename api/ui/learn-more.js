@@ -1,0 +1,186 @@
+// صفحة الطالب (الجزء التاني): المحتوى والملفات والفيديو جوه كل مادة، وكويزات التطبيق، والدعم (رد الأدمن بيوصل هنا).
+// بيتحمّل بعد learn.js وبيلفّ home وcourse. الواجهة إنجليزي والعربي فصحى، والمحتوى (العناوين) إنجليزي دايمًا (قرار 10 ديسمبر).
+'use strict';
+Object.assign(T.en, {
+  navCourses: 'My courses', navSupport: 'Support', content: 'Content', loading: 'Loading…', noContent: 'No content in this course yet.',
+  files: 'Files', recordings: 'Your group recordings', watch: 'Watch', pdf: 'PDF', close: 'Close', videoNA: 'This video is not available yet.',
+  quizzes: 'Quizzes', start: 'Start', retake: 'Try again', bestOf: (b, n) => `Best ${b} · ${n} attempt${n === 1 ? '' : 's'}`, questionsN: n => enCount(n, 'question'),
+  minutes: n => `${n} min`, submit: 'Submit answers', back: 'Back', unanswered: n => `${enCount(n, 'question')} not answered. Submit anyway?`,
+  yourScore: 'Your score', correctAns: 'Correct answer', yourAns: 'Your answer', none: 'No answer', trueW: 'True', falseW: 'False', why: 'Explanation',
+  support: 'Support', newTicket: 'New request', category: 'Topic', subject: 'Subject', message: 'Message', send: 'Send', reply: 'Reply',
+  noTickets: 'No requests yet. Write to us if something is not working.', staff: 'Madar support', you: 'You', newReply: 'New reply',
+  status: { open: 'Open', in_progress: 'In progress', resolved: 'Resolved' },
+  cats: { login: 'Sign-in', subscription: 'Subscription', device: 'Device', video: 'Video', pdf: 'Files', exam: 'Quizzes', account: 'Account', other: 'Other' },
+});
+Object.assign(T.en.errors, { bad_subject: 'The subject should be 3 to 120 characters.', bad_body: 'Write a message (up to 3000 characters).', too_many_open: 'You have 3 open requests. Wait for a reply first.', too_many: 'Too many messages today. Try again tomorrow.', not_found: 'Not available.', video_unavailable: 'This video is not available yet.' });
+Object.assign(T.ar, {
+  navCourses: 'موادي', navSupport: 'الدعم', content: 'المحتوى', loading: 'جارٍ التحميل…', noContent: 'لا يوجد محتوى في هذه المادة بعد.',
+  files: 'الملفات', recordings: 'تسجيلات مجموعتك', watch: 'مشاهدة', pdf: 'PDF', close: 'إغلاق', videoNA: 'هذا الفيديو غير متاح بعد.',
+  quizzes: 'الاختبارات', start: 'ابدأ', retake: 'أعد المحاولة', bestOf: (b, n) => `الأفضل ${b} · ${arCount(n, 'محاولة', 'محاولتان', 'محاولات', 'محاولة', true)}`,
+  questionsN: n => arCount(n, 'سؤال', 'سؤالان', 'أسئلة', 'سؤالًا'), minutes: n => arCount(n, 'دقيقة', 'دقيقتان', 'دقائق', 'دقيقة', true),
+  submit: 'إرسال الإجابات', back: 'رجوع', unanswered: n => `${arCount(n, 'سؤال', 'سؤالان', 'أسئلة', 'سؤالًا')} بلا إجابة. هل تريد الإرسال؟`,
+  yourScore: 'نتيجتك', correctAns: 'الإجابة الصحيحة', yourAns: 'إجابتك', none: 'بلا إجابة', trueW: 'صح', falseW: 'خطأ', why: 'الشرح',
+  support: 'الدعم', newTicket: 'طلب جديد', category: 'الموضوع', subject: 'العنوان', message: 'الرسالة', send: 'إرسال', reply: 'رد',
+  noTickets: 'لا توجد طلبات بعد. راسلنا إذا واجهتك مشكلة.', staff: 'دعم مدار', you: 'أنت', newReply: 'رد جديد',
+  status: { open: 'مفتوح', in_progress: 'قيد المتابعة', resolved: 'محلول' },
+  cats: { login: 'تسجيل الدخول', subscription: 'الاشتراك', device: 'الجهاز', video: 'الفيديو', pdf: 'الملفات', exam: 'الاختبارات', account: 'الحساب', other: 'أخرى' },
+});
+Object.assign(T.ar.errors, { bad_subject: 'يجب أن يكون العنوان بين 3 و120 حرفًا.', bad_body: 'يُرجى كتابة الرسالة (حتى 3000 حرف).', too_many_open: 'لديك ثلاثة طلبات مفتوحة. يُرجى انتظار الرد أولًا.', too_many: 'رسائل كثيرة اليوم. يُرجى المحاولة غدًا.', not_found: 'غير متاح.', video_unavailable: 'هذا الفيديو غير متاح بعد.' });
+Object.assign(S, { page: 'courses', cc: {}, quiz: null, tickets: null, ticket: null, newT: false, video: null });
+const getJ = p => api(p);
+const sizeText = b => b ? (b > 1048576 ? num(b / 1048576, 1) + ' MB' : num(Math.max(1, b / 1024)) + ' KB') : '';
+const fileLink = f => `<a class="btn" href="${BASE}/api/files/${esc(f.id)}" target="_blank" rel="noopener">📄 <bdi>${esc(f.title)}</bdi> <span class="muted">${esc(sizeText(f.size))}</span></a>`;
+
+// ---------------------------------------------------------------- التنقل: موادي / الدعم
+const homeBase = home;
+home = function () {
+  const x = t();
+  if (S.quiz) return quizView();
+  const unread = (S.tickets || []).reduce((n, k) => n + (k.unread || 0), 0);
+  const nav = `<div class="tabs" role="tablist" style="margin-top:0">
+    <button role="tab" aria-selected="${S.page === 'courses'}" data-a="page" data-v="courses">${esc(x.navCourses)}</button>
+    <button role="tab" aria-selected="${S.page === 'support'}" data-a="page" data-v="support">${esc(x.navSupport)}${unread ? ` <span class="badge">${num(unread)}</span>` : ''}</button></div>`;
+  if (S.page === 'support') { if (!S.tickets) loadTickets(); return nav + supportView(); }
+  if (!S.tickets) loadTickets();
+  return nav + homeBase();
+};
+
+// ---------------------------------------------------------------- المحتوى جوه كل مادة
+const courseBase = course;
+course = function (c) {
+  const x = t();
+  let h = courseBase(c);
+  const d = S.cc[c.id];
+  if (d === undefined) { S.cc[c.id] = null; getJ('courses/' + c.id).then(r => { S.cc[c.id] = r.data || { missing: true }; render(); }); }
+  if (!d) return h + `<div class="card muted">${esc(x.loading)}</div>`;
+  if (d.missing) return h;
+  // كويزات التطبيق
+  if (d.quizzes.length) h += `<div class="card"><h2>${esc(x.quizzes)}</h2><div class="rows">${d.quizzes.map(z => `<div class="row"><div class="top" style="align-items:center">
+      <span><bdi>${esc(z.title)}</bdi><div class="muted">${esc(x.questionsN(z.questions))}${z.time_limit_minutes ? ' · ' + esc(x.minutes(z.time_limit_minutes)) : ''}${z.attempts ? ' · ' + esc(x.bestOf(pctText(z.best_percent), z.attempts)) : ''}</div></span>
+      <button class="${z.attempts ? '' : 'pri'}" data-a="qstart" data-v="${esc(z.id)}">${esc(z.attempts ? x.retake : x.start)}</button></div></div>`).join('')}</div></div>`;
+  // الفصول والمواضيع والملفات
+  const topic = tp => `<div class="topic"><div><bdi>${esc(tp.title)}</bdi>${tp.duration_seconds ? ` <span class="muted">${num(Math.round(tp.duration_seconds / 60))}′</span>` : ''}</div>
+    <div class="acts">${tp.video ? `<button data-a="watch" data-v="${esc(tp.id)}">▶ ${esc(x.watch)}</button>` : ''}${tp.files.map(fileLink).join('')}</div></div>`;
+  const chs = d.chapters.filter(h2 => h2.topics.length || h2.files.length);
+  if (!chs.length && !d.course_files.length && !d.recordings.length) return h + `<div class="card"><h2>${esc(x.content)}</h2><div class="empty">${esc(x.noContent)}</div></div>`;
+  h += `<div class="card"><h2>${esc(x.content)}</h2>`;
+  if (d.course_files.length) h += `<div class="acts" style="margin-bottom:10px">${d.course_files.map(fileLink).join('')}</div>`;
+  h += chs.map((ch, i) => `<details ${i === 0 ? 'open' : ''}><summary><bdi>${esc(ch.title)}</bdi></summary>
+    ${ch.files.length ? `<div class="acts">${ch.files.map(fileLink).join('')}</div>` : ''}${ch.topics.map(topic).join('')}</details>`).join('');
+  if (d.recordings.length) h += `<details><summary>${esc(x.recordings)}</summary>${d.recordings.map(topic).join('')}</details>`;
+  return h + '</div>';
+};
+
+// ---------------------------------------------------------------- الفيديو: نافذة فوق الصفحة، والعلامة المائية فوق المشغّل
+async function openVideo(topic) {
+  const x = t(), box = document.createElement('div');
+  box.className = 'modal'; box.innerHTML = `<div class="mbox"><div class="muted">${esc(x.loading)}</div><button data-a="vclose">${esc(x.close)}</button></div>`;
+  document.body.appendChild(box);
+  const r = await api('video', { topic });
+  const m = box.querySelector('.mbox');
+  if (r.error) { m.innerHTML = `<p>${esc(errText(r.error))}</p><button data-a="vclose">${esc(x.close)}</button>`; return; }
+  const v = r.data, w = v.watermark || {};
+  const src = v.provider === 'youtube' ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.youtube_id)}?rel=0&modestbranding=1&playsinline=1`
+    : `https://player.vdocipher.com/v2/?otp=${encodeURIComponent(v.otp)}&playbackInfo=${encodeURIComponent(v.playbackInfo)}`;
+  m.innerHTML = `<div class="vwrap"><iframe src="${esc(src)}" allow="encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin"></iframe>
+    ${v.provider === 'youtube' ? `<div class="wm" style="color:${esc(w.color || '#FF0000')};opacity:${Number(w.alpha) || 0.3}"><bdi>${esc(w.text || '')}</bdi></div>` : ''}</div>
+    <button data-a="vclose" style="margin-top:10px">${esc(x.close)}</button>`;
+}
+
+// ---------------------------------------------------------------- الكويز
+async function startQuiz(id) {
+  const r = await getJ('quizzes/' + id);
+  if (r.error) { S.note = errText(r.error); return render(); }
+  S.quiz = { ...r.data, answers: {}, result: null }; render(); window.scrollTo(0, 0);
+}
+function quizView() {
+  const x = t(), Z = S.quiz, R = Z.result;
+  const optText = (q, v) => v === null || v === undefined ? x.none : q.type === 'tf' ? (v ? x.trueW : x.falseW) : (q.options?.[v] ?? '');
+  let h = `<button class="link" data-a="qback">← ${esc(x.back)}</button><h1><bdi>${esc(Z.quiz.title)}</bdi></h1>`;
+  if (R) h += `<div class="card"><div class="tile" style="border:0;padding:0"><div class="v">${pctText(R.percent)}</div>
+    <div class="k">${esc(x.yourScore)}: ${esc(x.of(num(R.score, 2), num(R.total, 2)))} · <span class="${R.passed ? 'ok' : 'no'}">${esc(R.passed ? x.pass : x.fail)}</span></div></div></div>`;
+  h += Z.questions.map((q, i) => {
+    const rv = R?.review.find(v => v.id === q.id);
+    const opts = q.type === 'tf' ? [[true, x.trueW], [false, x.falseW]] : (q.options || []).map((o, k) => [k, o]);
+    return `<div class="card" dir="ltr" style="text-align:left"><div class="muted">${i + 1} / ${Z.questions.length}</div><p style="white-space:pre-wrap;margin:6px 0 10px">${esc(q.text)}</p>
+      ${q.image ? `<img src="${BASE}${esc(q.image)}" alt="" style="max-width:100%;border-radius:8px;margin-bottom:8px">` : ''}
+      ${opts.map(([v, label]) => `<label class="opt${rv ? (v === rv.correct ? ' right' : v === rv.given ? ' wrong' : '') : ''}"><input type="radio" name="q${i}" data-q="${esc(q.id)}" data-v="${esc(JSON.stringify(v))}" ${Z.answers[q.id] === v ? 'checked' : ''} ${R ? 'disabled' : ''}> <span>${esc(label)}</span></label>`).join('')}
+      ${rv && !rv.ok ? `<p class="muted" dir="auto">${esc(x.yourAns)}: ${esc(optText(q, rv.given))} · ${esc(x.correctAns)}: ${esc(optText(q, rv.correct))}</p>` : ''}
+      ${rv && rv.explain ? `<p class="muted" dir="auto"><b>${esc(x.why)}:</b> ${esc(rv.explain)}</p>` : ''}</div>`;
+  }).join('');
+  return h + (R ? `<button data-a="qback">${esc(x.back)}</button>` : `<div class="err" role="alert"></div><button class="pri" data-a="qsubmit">${esc(x.submit)}</button>`);
+}
+document.addEventListener('change', e => {
+  const i = e.target.closest('input[data-q]');
+  if (i && S.quiz && !S.quiz.result) S.quiz.answers[i.dataset.q] = JSON.parse(i.dataset.v);
+});
+
+// ---------------------------------------------------------------- الدعم
+async function loadTickets() {
+  if (S.tLoading) return; S.tLoading = true;
+  const r = await getJ('support'); S.tLoading = false;
+  S.tickets = r.data || []; if (S.view === 'home') render();
+}
+function supportView() {
+  const x = t();
+  if (S.ticket) {
+    const { ticket: k, messages } = S.ticket;
+    return `<button class="link" data-a="tback">← ${esc(x.back)}</button><div class="card"><h2><bdi>${esc(k.subject)}</bdi></h2>
+      <p class="muted">${esc(x.cats[k.category] || k.category)} · ${esc(x.status[k.status] || k.status)}</p>
+      <div class="rows">${messages.map(m => `<div class="msg ${m.from_staff ? 'staff' : ''}"><div class="muted">${esc(m.from_staff ? x.staff : x.you)} · ${esc(dateText(m.created_at))}</div><div dir="auto" style="white-space:pre-wrap">${esc(m.body)}</div></div>`).join('')}</div>
+      <form id="trf" style="margin-top:12px"><label for="rb">${esc(x.reply)}</label><textarea id="rb" rows="3" maxlength="3000" required dir="auto"></textarea>
+      <div class="err" role="alert"></div><button class="pri">${esc(x.send)}</button></form></div>`;
+  }
+  let h = '';
+  if (S.newT) h += `<form class="card" id="tnf"><h2>${esc(x.newTicket)}</h2>
+      <label for="tc">${esc(x.category)}</label><select id="tc">${Object.entries(x.cats).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>
+      <label for="ts">${esc(x.subject)}</label><input id="ts" maxlength="120" required dir="auto">
+      <label for="tb">${esc(x.message)}</label><textarea id="tb" rows="4" maxlength="3000" required dir="auto"></textarea>
+      <div class="err" role="alert"></div><button class="pri">${esc(x.send)}</button> <button type="button" data-a="tnew">${esc(x.cancel)}</button></form>`;
+  else h += `<p><button class="pri" data-a="tnew">${esc(x.newTicket)}</button></p>`;
+  if (!S.tickets) return h + `<div class="card muted">${esc(x.loading)}</div>`;
+  if (!S.tickets.length) return h + `<div class="card empty">${esc(x.noTickets)}</div>`;
+  return h + S.tickets.map(k => `<div class="card" style="cursor:pointer" data-a="topen" data-v="${esc(k.id)}"><div class="top" style="display:flex;justify-content:space-between;gap:8px">
+    <b><bdi>${esc(k.subject)}</bdi></b><span class="muted">${esc(x.status[k.status] || k.status)}</span></div>
+    <div class="muted">${esc(x.cats[k.category] || k.category)} · ${esc(dateText(k.updated_at))}${k.unread ? ` · <span class="badge">${esc(x.newReply)}</span>` : ''}</div></div>`).join('');
+}
+async function openTicket(id) {
+  const r = await getJ('support/' + id);
+  if (r.error) return;
+  const k = S.tickets?.find(z => z.id === id); if (k) k.unread = 0;
+  S.ticket = r.data; render(); window.scrollTo(0, 0);
+}
+document.addEventListener('submit', async e => {
+  const f = e.target;
+  if (f.id !== 'tnf' && f.id !== 'trf') return;
+  e.preventDefault();
+  const btn = f.querySelector('button.pri'); btn.disabled = true; f.querySelector('.err').textContent = '';
+  const r = f.id === 'tnf' ? await api('support', { category: $('#tc').value, subject: $('#ts').value, body: $('#tb').value })
+    : await api(`support/${S.ticket.ticket.id}/reply`, { body: $('#rb').value });
+  if (r.error) { btn.disabled = false; f.querySelector('.err').textContent = errText(r.error); return; }
+  S.ticket = r.data; S.newT = false; S.tickets = null; render(); loadTickets();
+});
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-a]');
+  if (!b) return;
+  const a = b.dataset.a, v = b.dataset.v;
+  if (a === 'page') { S.page = v; S.ticket = null; S.newT = false; render(); }
+  if (a === 'watch') openVideo(v);
+  if (a === 'vclose') b.closest('.modal')?.remove();
+  if (a === 'qstart') startQuiz(v);
+  if (a === 'qback') { S.quiz = null; render(); }
+  if (a === 'qsubmit') {
+    const Z = S.quiz, missing = Z.questions.filter(q => Z.answers[q.id] === undefined).length;
+    if (missing && !confirm(t().unanswered(missing))) return;
+    b.disabled = true;
+    const r = await api(`quizzes/${Z.quiz.id}/submit`, { answers: Z.answers });
+    if (r.error) { b.disabled = false; document.querySelector('.err').textContent = errText(r.error); return; }
+    Z.result = r.data; delete S.cc[Object.keys(S.cc).find(k => S.cc[k]?.quizzes?.some(z => z.id === Z.quiz.id))];
+    render(); window.scrollTo(0, 0);
+    api('me').then(m => { if (m.data) S.me = m.data; });
+  }
+  if (a === 'tnew') { S.newT = !S.newT; render(); }
+  if (a === 'topen') openTicket(v);
+  if (a === 'tback') { S.ticket = null; render(); }
+});

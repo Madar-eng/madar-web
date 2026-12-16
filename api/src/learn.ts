@@ -1,13 +1,15 @@
 // صفحة الطالب (المرحلة 3): على عنوانها لوحده (LEARN_HOST) ومن غير Cloudflare Access، والدخول بالإيميل وكلمة المرور.
 // العنوان ده ما بيوصّلش لأي حاجة من لوحة الأدمن: صفحة الطالب وملفها و/api بتاعته بس، والباقي 404.
 // الكوكي HttpOnly + SameSite=Strict، والكتابة من نفس الموقع بس (Origin)، والتوكنات بتتخزن SHA-256.
+// التطبيق (x-madar-client: app): نفس الـ API، بس الجلسة توكن في Authorization: Bearer بدل الكوكي، فمفيش CSRF ومفيش داعي لـ Origin.
 import type { Env } from './worker.ts';
 import { normEmail, okEmail, PW_ITER } from './student.ts';
+import { vdoOtp } from './video.ts';
 
 const COOKIE = 'madar_s';
 const SEC = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex, nofollow', 'x-frame-options': 'DENY',
-  'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src https://www.youtube-nocookie.com https://player.vdocipher.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
 const json = (d: unknown, status = 200, extra: Record<string, string> = {}) => new Response(JSON.stringify(d), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SEC, ...extra } });
@@ -31,8 +33,8 @@ export async function learn(req: Request, env: Env, url: URL, base: string, secu
   const stub = env.BILLING.get(env.BILLING.idFromName('billing'));
   const auth = (op: string, ...a: unknown[]): Promise<{ data?: any; error?: string }> => (stub as any).auth(op, ...a);
 
-  if (req.method === 'GET' && (path === '/' || path === '/learn.js')) {
-    const r = await env.ASSETS.fetch(new Request(new URL(path === '/' ? '/learn.html' : '/learn.js', url.origin)));
+  if (req.method === 'GET' && (path === '/' || path === '/learn.js' || path === '/learn-more.js')) {
+    const r = await env.ASSETS.fetch(new Request(new URL(path === '/' ? '/learn.html' : path, url.origin)));
     const h = new Headers(r.headers);
     for (const [k, v] of Object.entries(SEC)) h.set(k, v);
     h.set('cache-control', 'no-cache');
@@ -40,9 +42,16 @@ export async function learn(req: Request, env: Env, url: URL, base: string, secu
   }
   if (!path.startsWith('/api/')) return new Response('Not found', { status: 404, headers: SEC });
 
-  const cookie = /(?:^|;\s*)madar_s=([0-9a-f]{64})(?:;|$)/.exec(req.headers.get('cookie') ?? '')?.[1] ?? '';
+  const app = req.headers.get('x-madar-client') === 'app';
+  const bearer = /^Bearer ([0-9a-f]{64})$/.exec(req.headers.get('authorization') ?? '')?.[1] ?? '';
+  const cookie = app ? bearer : /(?:^|;\s*)madar_s=([0-9a-f]{64})(?:;|$)/.exec(req.headers.get('cookie') ?? '')?.[1] ?? '';
   const sessionHash = cookie ? await sha256hex(cookie) : '';
-  const setCookie = (tok: string, age: number) => ({ 'set-cookie': `${COOKIE}=${tok}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? '; Secure' : ''}` });
+  const setCookie = (tok: string, age: number): Record<string, string> => app ? {} : ({ 'set-cookie': `${COOKIE}=${tok}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? '; Secure' : ''}` });
+  // بعد الدخول: المتصفح بياخد كوكي، والتطبيق بياخد التوكن في الرد
+  const signedIn = (tok: string) => json({ data: app ? { token: tok } : true }, 200, setCookie(tok, 30 * 86400));
+  const portal = (op: string, ...a: unknown[]): Promise<{ data?: any; error?: string }> => (stub as any).portal(sessionHash, op, ...a);
+  const out = (r: { data?: any; error?: string }) => r.error === 'signed_out' ? json({ error: 'signed_out' }, 401, setCookie('', 0))
+    : r.error ? json({ error: r.error }, r.error === 'not_found' ? 404 : 400) : json({ data: r.data });
   const newSession = async () => { const tok = randomHex(32); return { tok, hash: await sha256hex(tok) }; };
 
   if (req.method === 'GET' && path === '/api/me') {
@@ -51,8 +60,46 @@ export async function learn(req: Request, env: Env, url: URL, base: string, secu
     if (r.error || !r.data) return json({ error: 'signed_out' }, 401, setCookie('', 0));
     return json({ data: r.data });
   }
-  if (req.method !== 'POST') return json({ error: 'not_found' }, 404);
-  if (req.headers.get('origin') !== url.origin) return json({ error: 'forbidden' }, 403);
+  // إعدادات التطبيق (من غير دخول): الواتساب والعلامة المائية والتعليمات، من غير أسعار
+  if (req.method === 'GET' && path === '/api/app-settings') {
+    return json({ data: await (stub as any).publicSettings() }, 200, { 'cache-control': 'public, max-age=300' });
+  }
+  const KNOWN_GET = /^\/api\/(courses(\/[0-9a-f-]{36})?|support(\/[0-9a-f-]{36})?|quizzes\/[0-9a-f-]{36}|files\/[0-9a-f-]{36}|qbank\/[0-9a-f-]{36}\/[0-9a-f]{64}\.(png|jpg|jpeg|webp))$/;
+  const KNOWN_POST = /^\/api\/(login|setup-info|setup|logout|password|support(\/[0-9a-f-]{36}\/reply)?|quizzes\/[0-9a-f-]{36}\/submit|video)$/;
+  if (req.method === 'GET') {
+    if (!KNOWN_GET.test(path)) return json({ error: 'not_found' }, 404);
+    if (!sessionHash) return json({ error: 'signed_out' }, 401);
+    if (path === '/api/courses') return out(await portal('courses'));
+    if (path === '/api/support') return out(await portal('tickets'));
+    let m = /^\/api\/courses\/([0-9a-f-]{36})$/.exec(path);
+    if (m) return out(await portal('course_get', m[1]));
+    m = /^\/api\/support\/([0-9a-f-]{36})$/.exec(path);
+    if (m) return out(await portal('ticket_get', m[1]));
+    m = /^\/api\/quizzes\/([0-9a-f-]{36})$/.exec(path);
+    if (m) return out(await portal('quiz_get', m[1]));
+    // ملف PDF: بيتفتح جوه الصفحة، ومن غير كاش
+    m = /^\/api\/files\/([0-9a-f-]{36})$/.exec(path);
+    if (m) {
+      const r = await portal('file_key', m[1]);
+      if (r.error) return out(r);
+      const o = await env.FILES.get(r.data.key);
+      if (!o) return json({ error: 'not_found' }, 404);
+      return new Response(o.body, { headers: { ...SEC, 'content-type': 'application/pdf', 'cache-control': 'private, no-store',
+        'content-disposition': `inline; filename*=UTF-8''${encodeURIComponent(String(r.data.title).slice(0, 80))}.pdf` } });
+    }
+    // صور الأسئلة: لو المادة من مواده بس
+    m = /^\/api\/(qbank\/([0-9a-f-]{36})\/[0-9a-f]{64}\.(png|jpg|jpeg|webp))$/.exec(path);
+    if (m) {
+      const r = await portal('course_ok', m[2]);
+      if (r.error) return out(r);
+      const o = await env.FILES.get(m[1]);
+      if (!o) return json({ error: 'not_found' }, 404);
+      return new Response(o.body, { headers: { ...SEC, 'content-type': o.httpMetadata?.contentType ?? 'image/png', 'cache-control': 'private, max-age=86400' } });
+    }
+    return json({ error: 'not_found' }, 404);
+  }
+  if (req.method !== 'POST' || !KNOWN_POST.test(path)) return json({ error: 'not_found' }, 404);
+  if (!app && req.headers.get('origin') !== url.origin) return json({ error: 'forbidden' }, 403);
   const text = await req.text();
   if (text.length > 4000) return json({ error: 'too_large' }, 413);
   let b: any = {};
@@ -70,7 +117,7 @@ export async function learn(req: Request, env: Env, url: URL, base: string, secu
     const s = await newSession();
     const ok = await auth('loginOk', email, c.student_id, s.hash);
     if (ok.error) return json({ error: ok.error }, 500);
-    return json({ data: true }, 200, setCookie(s.tok, 30 * 86400));
+    return signedIn(s.tok);
   }
   if (path === '/api/setup-info') {
     const r = typeof b.token === 'string' && /^[0-9a-f]{64}$/.test(b.token) ? await auth('setupInfo', await sha256hex(b.token)) : { data: null };
@@ -83,7 +130,7 @@ export async function learn(req: Request, env: Env, url: URL, base: string, secu
     const salt = randomHex(16), s = await newSession();
     const r = await auth('setupFinish', await sha256hex(b.token), { hash: await pbkdf2(b.password, salt), salt, iter: PW_ITER }, s.hash);
     if (r.error) return json({ error: r.error }, 400);
-    return json({ data: true }, 200, setCookie(s.tok, 30 * 86400));
+    return signedIn(s.tok);
   }
   if (path === '/api/logout') {
     if (sessionHash) await auth('logout', sessionHash);
@@ -102,7 +149,24 @@ export async function learn(req: Request, env: Env, url: URL, base: string, secu
     const salt = randomHex(16), s = await newSession();
     const r = await auth('changePassword', who.data, { hash: await pbkdf2(b.new_password, salt), salt, iter: PW_ITER }, s.hash);
     if (r.error) return json({ error: r.error }, 400);
-    return json({ data: true }, 200, setCookie(s.tok, 30 * 86400));
+    return signedIn(s.tok);
+  }
+  if (!sessionHash) return json({ error: 'signed_out' }, 401);
+  if (path === '/api/support') return out(await portal('ticket_create', { category: b.category, subject: b.subject, body: b.body }));
+  let m = /^\/api\/support\/([0-9a-f-]{36})\/reply$/.exec(path);
+  if (m) return out(await portal('ticket_reply', m[1], b.body));
+  m = /^\/api\/quizzes\/([0-9a-f-]{36})\/submit$/.exec(path);
+  if (m) return out(await portal('quiz_submit', m[1], b.answers));
+  // الفيديو: YouTube بيرجع الكود والعلامة المائية، وVdoCipher محتاج OTP (لو المفتاح مش موجود = video_unavailable)
+  if (path === '/api/video') {
+    const r = await portal('video', b.topic);
+    if (r.error) return out(r);
+    const v = r.data;
+    if (v.provider === 'youtube') return json({ data: { provider: 'youtube', youtube_id: v.video_id, watermark: v.watermark } });
+    if (!env.VDOCIPHER_API_SECRET) return json({ error: 'video_unavailable' }, 503);
+    const otp = await vdoOtp(env.VDOCIPHER_API_SECRET, v.video_id, v.watermark);
+    if (!otp) return json({ error: 'provider_error' }, 502);
+    return json({ data: { provider: 'vdocipher', otp: otp.otp, playbackInfo: otp.playbackInfo, watermark: v.watermark } });
   }
   return json({ error: 'not_found' }, 404);
 }
