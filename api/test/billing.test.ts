@@ -52,8 +52,13 @@ test('حسابات المجموعات: نفس 014', () => {
   const rows4 = () => [{ student_id: st(1), mode: 'live' }, { student_id: st(2), mode: 'absent' }, { student_id: st(3), mode: 'live' }, { student_id: st(4), mode: 'video' }];
   ok((rpc('billing_save_session', { p_session: se(1), p_group: gr(1), p_date: '2027-01-05', p_hours: 2, p_rows: rows4() }) as any).total === 900, 'ساعتين: 300 + 0 + 400 + 200 = 900');
   ok(bal(1) === 300 && bal(2) === 0 && bal(3) === 400 && bal(4) === 200, 'رصيد كل طالب، والغايب صفر');
+  // خصم بأي نسبة (يدوي): 25% على 300 = 225، و101 أو 12.5 مرفوضين
+  ok((rpc('billing_save_session', { p_session: se(1), p_group: gr(1), p_date: '2027-01-05', p_hours: 2, p_rows: rows4().map(r => r.student_id === st(1) ? { ...r, discount: 25 } : r) }) as any).total === 825 && bal(1) === 225, 'خصم 25%');
+  ok(fails('billing_save_session', { p_session: se(1), p_group: gr(1), p_date: '2027-01-05', p_hours: 2, p_rows: [{ student_id: st(1), mode: 'live', discount: 101 }] }, 'bad_discount')
+    && fails('billing_save_session', { p_session: se(1), p_group: gr(1), p_date: '2027-01-05', p_hours: 2, p_rows: [{ student_id: st(1), mode: 'live', discount: 12.5 }] }, 'bad_discount'), 'خصم غلط مرفوض');
   rpc('billing_save_session', { p_session: se(1), p_group: gr(1), p_date: '2027-01-05', p_hours: 2, p_rows: rows4() });
-  ok(db.all('select count(*) n from ledger_entries where session_id = ?', se(1))[0].n === 3, 'الحفظ مرتين = نفس القيود');
+  rpc('billing_save_session', { p_session: se(1), p_group: gr(1), p_date: '2027-01-05', p_hours: 2, p_rows: rows4() });
+  ok(db.all('select count(*) n from ledger_entries where session_id = ? and reverses_id is null and id not in (select reverses_id from ledger_entries where reverses_id is not null)', se(1))[0].n === 3, 'الحفظ مرتين = نفس القيود');
   ok(fails('billing_save_session', { p_session: se(2), p_group: gr(1), p_date: '2027-01-05', p_hours: 1, p_rows: [] }, 'same_day_exists'), 'حصة تانية نفس اليوم = تنبيه');
   ok(fails('billing_save_session', { p_session: se(2), p_group: gr(1), p_date: '2026-12-30', p_hours: 1, p_rows: [] }, 'before_start')
     && fails('billing_save_session', { p_session: se(2), p_group: gr(1), p_date: '2027-01-11', p_hours: 1, p_rows: [] }, 'future_date')

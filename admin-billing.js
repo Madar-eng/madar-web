@@ -83,7 +83,8 @@ function bSessionForm() {
   return `<div class="row" style="align-items:center"><h3 style="margin:6px 0"><bdi>${esc(b.title)}</bdi></h3><button class="btn ghost sm" data-a="bsback">رجوع</button></div>
    <div class="card">
     <label for="bs_date">التاريخ</label><input id="bs_date" type="date" value="${b.date}" min="${esc(S.bStatus.start_on || '')}" max="${bToday()}" ${b.busy ? 'disabled' : ''}>
-    <label>المدة (بالساعات)</label><div class="chips" style="margin:4px 0 8px">${hrs.map(h => `<button class="${b.hours === h ? 'on' : ''}" data-a="bshours" data-v="${h}" aria-label="${hoursAr(h)}" style="min-width:56px">${h}</button>`).join('')}</div>
+    <label>المدة (بالساعات)</label><div class="chips" style="margin:4px 0 8px">${hrs.map(h => `<button class="${b.hours === h ? 'on' : ''}" data-a="bshours" data-v="${h}" aria-label="${hoursAr(h)}" style="min-width:56px">${h}</button>`).join('')}
+      <button data-a="bshoursx" title="مدة أخرى بنصف ساعة حتى 8 ساعات">أخرى…</button></div>
     <div class="chips" style="margin:0">${b.last && !b.edit ? '<button data-a="bslast">مثل آخر حصة</button>' : ''}
      ${b.delivery !== 'video_only' ? `<button class="${b.recorded ? 'on' : ''}" data-a="bsrec" aria-pressed="${!!b.recorded}">تسجيل فيديو فقط (بلا حضور)</button>` : ''}</div></div>
    ${b.suggested_rate != null && Number(b.suggested_rate) !== Number(b.rate) ? `<div class="card mut">سعر المجموعة ${money(b.rate)}، والسعر المقترح حسب عدد الطلاب ${money(b.suggested_rate)}. يمكن تغييره من «المجموعات».</div>` : ''}
@@ -92,7 +93,7 @@ function bSessionForm() {
       `<button class="${r.mode === m ? 'on' : ''}" aria-pressed="${r.mode === m}" data-a="bsmode" data-v="${r.student_id}|${m}">${t}</button>`).join('')}</div>
       ${r.mode === 'absent' ? `<label class="bchk"><input type="checkbox" data-bcharge="${r.student_id}" ${r.charge ? 'checked' : ''}> تُحسب عليه</label>` : ''}
       ${r.mode !== 'absent' || r.charge ? `<label class="brate">السعر <input type="number" inputmode="decimal" min="0" step="0.5" data-brate="${r.student_id}" value="${esc(r.rate)}"></label>` : ''}
-      ${r.discount ? `<span class="mut">خصم ${r.discount}%</span>` : ''}</div></div>`).join('') || '<div class="card mut">لا يوجد طلاب في هذه المجموعة. أضفهم من «المجموعات».</div>'}
+      ${r.mode !== 'absent' || r.charge ? `<label class="brate">الخصم % <input type="number" inputmode="numeric" min="0" max="100" step="1" data-bdisc="${r.student_id}" value="${esc(r.discount || 0)}" style="width:64px"></label>` : ''}</div></div>`).join('') || '<div class="card mut">لا يوجد طلاب في هذه المجموعة. أضفهم من «المجموعات».</div>'}
    ${b.edit ? '<div class="acts" style="margin-bottom:12px"><button class="btn bad sm" data-a="bscancel">إلغاء الحصة</button></div>' : ''}
    <div class="bsave"><div><b>${money(total)}</b><div class="mut">حضوري ${cnt('live')} · فيديو ${cnt('video')} · غائب ${cnt('absent')}</div></div>
     <button class="btn" data-a="bssave" ${b.busy || !b.rows.length ? 'disabled' : ''}>${b.busy ? 'جارٍ الحفظ…' : b.edit ? 'حفظ التعديل' : 'حفظ الحصة'}</button></div>`;
@@ -210,6 +211,14 @@ Object.assign(A, {
   },
   bsback() { if (S.bs?.busy) return; S.bs = null; render(); },
   bshours(h) { if (S.bs.busy) return; S.bs.hours = Number(h); render(); },
+  bshoursx() {
+    if (S.bs.busy) return;
+    const v = prompt('المدة بالساعات (بنصف ساعة، من 0.5 إلى 8)، مثل 2.5:', String(S.bs.hours || ''));
+    if (v == null) return;
+    const h = Number(String(v).replace(',', '.').trim());
+    if (!(h > 0) || h > 8 || h * 2 !== Math.trunc(h * 2)) return toast('المدة يجب أن تكون بنصف ساعة، من 0.5 إلى 8 ساعات.');
+    S.bs.hours = h; render();
+  },
   bsrec() {
     const b = S.bs; if (b.busy) return; b.recorded = !b.recorded;
     for (const r of b.rows) {
@@ -220,7 +229,7 @@ Object.assign(A, {
   },
   bslast() {
     const b = S.bs; if (b.busy) return; b.hours = Number(b.last.hours); b.recorded = b.last.recorded_only;
-    for (const r of b.rows) if (r.last_mode) { r.mode = r.last_mode; r.charge = r.last_mode === 'absent' && !!r.last_charged; r.rate = Number(bRateFor(r, r.mode)); }
+    for (const r of b.rows) if (r.last_mode) { r.mode = r.last_mode; r.charge = r.last_mode === 'absent' && !!r.last_charged; r.rate = Number(bRateFor(r, r.mode)); r.discount = Number(r.last_discount) || 0; }
       else if (b.recorded && r.mode === 'live') { r.mode = 'absent'; r.rate = Number(r.absent_rate); }
     render(); toast('طُبّقت بيانات آخر حصة. يُرجى المراجعة ثم الحفظ.');
   },
@@ -287,6 +296,11 @@ document.addEventListener('change', async e => {
   const d = e.target.dataset || {}, b = S.bs;
   if (d.bcharge && bRow(d.bcharge)) { bRow(d.bcharge).charge = e.target.checked; render(); }
   else if (d.brate && bRow(d.brate)) { bRow(d.brate).rate = e.target.value === '' ? '' : Number(e.target.value); render(); }
+  else if (d.bdisc && bRow(d.bdisc)) {
+    const v = e.target.value === '' ? 0 : Number(e.target.value);
+    if (!Number.isInteger(v) || v < 0 || v > 100) { toast('الخصم نسبة صحيحة من 0 إلى 100.'); e.target.value = bRow(d.bdisc).discount || 0; return; }
+    bRow(d.bdisc).discount = v; render();
+  }
   else if (d.bover) {
     const v = e.target.value.trim(); if (v !== '' && !(Number(v) >= 0)) return toast('يُرجى إدخال سعر صحيح.');
     bMemberDo(sb.from('group_members').update({ rate_per_hour_override: v === '' ? null : Number(v) }).eq('group_id', S.bgm).eq('student_id', d.bover), 'تم حفظ السعر');

@@ -270,7 +270,7 @@ export class Billing {
       const student = r.student_id, mode = r.mode;
       const disc = r.discount == null ? 0 : Number(r.discount);
       if (mode == null || !['live', 'video', 'absent'].includes(mode)) fail('bad_rows');
-      if (![0, 50, 80, 100].includes(disc)) fail('bad_discount');
+      if (!Number.isInteger(disc) || disc < 0 || disc > 100) fail('bad_discount');   // أي نسبة صحيحة (كانت 0/50/80/100 بس في 014)
       if (mode === 'live' && (recorded || g.delivery === 'video_only')) fail('no_live_here');
       if (!this.one('select 1 x from group_members where group_id = ? and student_id = ?', g.id, student)) fail('not_a_member');
       const at = this.one('select * from session_attendance where session_id = ? and student_id = ?', a.p_session, student);

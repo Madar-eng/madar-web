@@ -19,6 +19,9 @@ const SEC_POL = [
   ['jailbreak_policy', 'الجهاز المقيّد (جيلبريك أو روت)', [['restrict', 'يُمنع الفيديو'], ['log', 'يُسجَّل فقط'], ['off', 'لا شيء']]],
   ['screen_capture_action', 'عند تسجيل الشاشة', [['stop_video', 'يتوقف الفيديو'], ['log', 'يُسجَّل فقط']]],
 ];
+// القيم الرقمية اللي ممكن تتكتب يدوي («أخرى…»): [أقل، أكبر، وصف]
+const SEC_NUM = { max_devices: [1, 5, 'عدد الأجهزة'], concurrent_sessions: [0, 5, 'عدد الأجهزة في الوقت نفسه (0 = بلا حد)'],
+  max_playback_sessions: [0, 999, 'مرات المشاهدة (0 = بلا حد)'], lesson_expiry_days: [0, 999, 'عدد الأيام (0 = بلا حد)'], reopen_extra_sessions: [0, 99, 'عدد المشاهدات الإضافية'] };
 const secPill = (m, k) => `<span class="pill ${m[k]?.[1] || ''}" style="flex:none">${esc(m[k]?.[0] || k)}</span>`;
 const secDt = iso => { try { return new Date(iso).toLocaleString('ar-QA-u-nu-latn', { timeZone: 'Asia/Qatar', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }); } catch { return iso; } };
 const secDay = iso => { try { return new Date(iso).toLocaleDateString('ar-QA-u-nu-latn', { timeZone: 'Asia/Qatar', day: 'numeric', month: 'long' }); } catch { return iso; } };
@@ -45,7 +48,7 @@ function accSecurity() {
       <div>${secStu(f.student_id, f.full_name)} · ${f.course_code ? ltr(f.course_code) : 'كل المواد'}<div class="mut">حتى ${esc(secDay(f.ends_at))} · <bdi>${esc(f.reason)}</bdi></div></div>
       <button class="btn ghost sm" style="flex:none" data-a="secunfreeze" data-v="${f.id}">إنهاء التجميد</button></div>`).join('') || '<div class="mut">لا يوجد.</div>'}</div>
    <div class="card"><b>إعدادات الحماية</b><form id="secpol">${SEC_POL.map(([k, label, opts]) => `<div class="row" style="align-items:center;border-top:1px solid var(--line);padding:6px 0"><label>${label}</label>
-      <select name="${k}" style="flex:none;min-width:170px">${(opts.some(o => o[0] === P[k]) ? opts : [[P[k], P[k]], ...opts]).map(([v, t]) => `<option value="${esc(v)}" ${P[k] === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`).join('')}
+      <select name="${k}" style="flex:none;min-width:170px">${(opts.some(o => o[0] === P[k]) ? opts : [[P[k], P[k]], ...opts]).map(([v, t]) => `<option value="${esc(v)}" ${P[k] === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}${SEC_NUM[k] ? '<option value="__other">أخرى…</option>' : ''}</select></div>`).join('')}
       <div class="row" style="align-items:center;border-top:1px solid var(--line);padding:6px 0"><label>أقل إصدار مسموح للتطبيق</label><input name="critical_app_version" dir="ltr" value="${esc(P.critical_app_version)}" style="flex:none;width:120px"></div>
       <div class="acts"><button class="btn">حفظ الإعدادات</button></div></form></div>`;
 }
@@ -124,7 +127,18 @@ Object.assign(A, {
   secreopen(id) { return secResolve(id, false); },
 });
 // القوائم المنسدلة بتتغيّر بـ change مش click
-document.addEventListener('change', e => { if (e.target.id === 'sec_max') A.secmax(); });
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.tagName === 'SELECT' && el.value === '__other' && el.closest('#secpol')) {
+    const [lo, hi, what] = SEC_NUM[el.name];
+    const v = prompt(`${what}: رقم من ${lo} إلى ${hi}`, '');
+    const n = v == null ? NaN : Number(String(v).trim());
+    if (!Number.isInteger(n) || n < lo || n > hi) { if (v != null) toast(`أدخل رقمًا صحيحًا من ${lo} إلى ${hi}.`); el.selectedIndex = 0; return; }
+    const o = [...el.options].find(x => x.value === String(n)) || el.insertBefore(new Option(String(n), String(n)), el.lastElementChild);
+    el.value = o.value;
+  }
+  if (el.id === 'sec_max') A.secmax();
+});
 document.addEventListener('submit', e => {
   const f = e.target;
   if (f.id === 'secpol') {
