@@ -9,7 +9,7 @@ const a = admin.indexOf('const $=s=>'), b = admin.indexOf('async function boot()
 if (style.length < 100 || a < 0 || b < a) throw new Error('admin.html اتغيّر: راجع build-ui.mjs');
 writeFileSync(new URL('billing.html', out), readFileSync(new URL('billing.html', ui), 'utf8').replace('<!--ADMIN_STYLE-->', style));
 writeFileSync(new URL('billing-core.js', out), '// متولّد من admin.html (scripts/build-ui.mjs)\n' + admin.slice(a, b) + readFileSync(new URL('billing-core-tail.js', ui), 'utf8'));
-for (const f of ['sb-shim.js', 'billing-cf.js', 'billing-content.js', 'billing-quiz.js', 'billing-support.js', 'billing-learn.js', 'learn.html', 'learn.js', 'learn-more.js', 'trial.html', 'trial.js', 'scenario-close.js', 'seed-demo.js']) copyFileSync(new URL(f, ui), new URL(f, out));
+for (const f of ['sb-shim.js', 'billing-cf.js', 'billing-content.js', 'billing-quiz.js', 'billing-support.js', 'billing-learn.js', 'billing-security.js', 'learn.html', 'learn.js', 'learn-more.js', 'trial.html', 'trial.js', 'scenario-close.js', 'seed-demo.js']) copyFileSync(new URL(f, ui), new URL(f, out));
 for (const f of ['admin-ledger.js', 'admin-billing.js', 'admin-month.js']) copyFileSync(new URL(f, web), new URL(f, out));
 writeFileSync(new URL('index.html', out), '<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/billing">');
 console.log('public/ جاهز');

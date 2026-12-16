@@ -12,7 +12,14 @@ Object.assign(T.en, {
   status: { open: 'Open', in_progress: 'In progress', resolved: 'Resolved' },
   cats: { login: 'Sign-in', subscription: 'Subscription', device: 'Device', video: 'Video', pdf: 'Files', exam: 'Quizzes', account: 'Account', other: 'Other' },
 });
-Object.assign(T.en.errors, { bad_subject: 'The subject should be 3 to 120 characters.', bad_body: 'Write a message (up to 3000 characters).', too_many_open: 'You have 3 open requests. Wait for a reply first.', too_many: 'Too many messages today. Try again tomorrow.', not_found: 'Not available.', video_unavailable: 'This video is not available yet.' });
+Object.assign(T.en.errors, { bad_subject: 'The subject should be 3 to 120 characters.', bad_body: 'Write a message (up to 3000 characters).', too_many_open: 'You have 3 open requests. Wait for a reply first.', too_many: 'Too many messages today. Try again tomorrow.', not_found: 'Not available.', video_unavailable: 'This video is not available yet.',
+  device_limit: 'Your account has reached its device limit. Contact support to remove an old device.', device_not_allowed: 'This device is not registered. Reload the page and try again.',
+  device_restricted: 'Videos cannot play on this device for security reasons. Contact support.', concurrent_session: 'A video is playing on another device. Stop it there, then try again.',
+  view_limit: 'You have used all the views for this topic. You can ask to reopen it.', expired: 'This video is no longer available to you. You can ask to reopen it.',
+  update_required: 'Please update the app to the latest version.', account_frozen: 'This course is paused on your account.', bad_device: 'This device could not be registered.' });
+Object.assign(T.en, { reopen: 'Ask to reopen', reopenSent: 'Request sent. You can watch again once it is approved.', stopped: 'Playback stopped.',
+  stop: { device_revoked: 'This device was removed from your account.', expired_session: 'The session timed out. Open the video again.', no_access: 'This video is no longer available.',
+    account_frozen: 'This course is paused on your account.', device_restricted: 'Videos cannot play on this device for security reasons.', ended: 'The video was stopped, possibly because it was opened on another device.' } });
 Object.assign(T.ar, {
   navCourses: 'موادي', navSupport: 'الدعم', content: 'المحتوى', loading: 'جارٍ التحميل…', noContent: 'لا يوجد محتوى في هذه المادة بعد.',
   files: 'الملفات', recordings: 'تسجيلات مجموعتك', watch: 'مشاهدة', pdf: 'PDF', close: 'إغلاق', videoNA: 'هذا الفيديو غير متاح بعد.',
@@ -25,7 +32,14 @@ Object.assign(T.ar, {
   status: { open: 'مفتوح', in_progress: 'قيد المتابعة', resolved: 'محلول' },
   cats: { login: 'تسجيل الدخول', subscription: 'الاشتراك', device: 'الجهاز', video: 'الفيديو', pdf: 'الملفات', exam: 'الاختبارات', account: 'الحساب', other: 'أخرى' },
 });
-Object.assign(T.ar.errors, { bad_subject: 'يجب أن يكون العنوان بين 3 و120 حرفًا.', bad_body: 'يُرجى كتابة الرسالة (حتى 3000 حرف).', too_many_open: 'لديك ثلاثة طلبات مفتوحة. يُرجى انتظار الرد أولًا.', too_many: 'رسائل كثيرة اليوم. يُرجى المحاولة غدًا.', not_found: 'غير متاح.', video_unavailable: 'هذا الفيديو غير متاح بعد.' });
+Object.assign(T.ar.errors, { bad_subject: 'يجب أن يكون العنوان بين 3 و120 حرفًا.', bad_body: 'يُرجى كتابة الرسالة (حتى 3000 حرف).', too_many_open: 'لديك ثلاثة طلبات مفتوحة. يُرجى انتظار الرد أولًا.', too_many: 'رسائل كثيرة اليوم. يُرجى المحاولة غدًا.', not_found: 'غير متاح.', video_unavailable: 'هذا الفيديو غير متاح بعد.',
+  device_limit: 'بلغ حسابك الحد الأقصى من الأجهزة. يُرجى التواصل مع الدعم لإيقاف جهاز قديم.', device_not_allowed: 'هذا الجهاز غير مسجّل. يُرجى إعادة تحميل الصفحة والمحاولة مجددًا.',
+  device_restricted: 'لا يمكن تشغيل الفيديو على هذا الجهاز لأسباب أمنية. يُرجى التواصل مع الدعم.', concurrent_session: 'يوجد فيديو قيد التشغيل على جهاز آخر. يُرجى إيقافه هناك ثم المحاولة مجددًا.',
+  view_limit: 'استُنفدت مرات المشاهدة المتاحة لهذا الموضوع. يمكنك طلب إعادة فتحه.', expired: 'انتهت مدة إتاحة هذا الفيديو. يمكنك طلب إعادة فتحه.',
+  update_required: 'يُرجى تحديث التطبيق إلى أحدث إصدار.', account_frozen: 'هذه المادة موقوفة مؤقتًا في حسابك.', bad_device: 'تعذّر تسجيل هذا الجهاز.' });
+Object.assign(T.ar, { reopen: 'طلب إعادة الفتح', reopenSent: 'أُرسل الطلب. يمكنك المشاهدة مجددًا بعد الموافقة عليه.', stopped: 'توقّف التشغيل.',
+  stop: { device_revoked: 'أُزيل هذا الجهاز من حسابك.', expired_session: 'انتهت الجلسة. يُرجى فتح الفيديو مجددًا.', no_access: 'هذا الفيديو لم يعد متاحًا.',
+    account_frozen: 'هذه المادة موقوفة مؤقتًا في حسابك.', device_restricted: 'لا يمكن تشغيل الفيديو على هذا الجهاز لأسباب أمنية.', ended: 'توقّف الفيديو، وربما فُتح على جهاز آخر.' } });
 Object.assign(S, { page: 'courses', cc: {}, quiz: null, tickets: null, ticket: null, newT: false, video: null });
 const getJ = p => api(p);
 const sizeText = b => b ? (b > 1048576 ? num(b / 1048576, 1) + ' MB' : num(Math.max(1, b / 1024)) + ' KB') : '';
@@ -51,9 +65,9 @@ course = function (c) {
   const x = t();
   let h = courseBase(c);
   const d = S.cc[c.id];
-  if (d === undefined) { S.cc[c.id] = null; getJ('courses/' + c.id).then(r => { S.cc[c.id] = r.data || { missing: true }; render(); }); }
+  if (d === undefined) { S.cc[c.id] = null; getJ('courses/' + c.id).then(r => { S.cc[c.id] = r.data || { missing: true, frozen: r.error === 'account_frozen' }; render(); }); }
   if (!d) return h + `<div class="card muted">${esc(x.loading)}</div>`;
-  if (d.missing) return h;
+  if (d.missing) return d.frozen ? h + `<div class="card muted">${esc(errText('account_frozen'))}</div>` : h;
   // كويزات التطبيق
   if (d.quizzes.length) h += `<div class="card"><h2>${esc(x.quizzes)}</h2><div class="rows">${d.quizzes.map(z => `<div class="row"><div class="top" style="align-items:center">
       <span><bdi>${esc(z.title)}</bdi><div class="muted">${esc(x.questionsN(z.questions))}${z.time_limit_minutes ? ' · ' + esc(x.minutes(z.time_limit_minutes)) : ''}${z.attempts ? ' · ' + esc(x.bestOf(pctText(z.best_percent), z.attempts)) : ''}</div></span>
@@ -72,19 +86,49 @@ course = function (c) {
 };
 
 // ---------------------------------------------------------------- الفيديو: نافذة فوق الصفحة، والعلامة المائية فوق المشغّل
+// المتصفح جهاز زي التطبيق: معرّف ثابت في localStorage، وبيتسجّل قبل أول فيديو (جهازين بس لكل طالب)
+function deviceId() {
+  let d = localStorage.getItem('madar_dev');
+  if (!/^web-[0-9a-f]{24}$/.test(d || '')) { d = 'web-' + [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('madar_dev', d); }
+  return d;
+}
+const devName = () => { const u = navigator.userAgent; const b = /Edg\//.test(u) ? 'Edge' : /Chrome\//.test(u) ? 'Chrome' : /Firefox\//.test(u) ? 'Firefox' : /Safari\//.test(u) ? 'Safari' : 'Browser';
+  const o = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Mac OS X/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : ''; return (b + (o ? ' · ' + o : '')).slice(0, 80); };
+let bound = false;
+// جلسة التشغيل: نبض كل 30 ثانية، ولو السيرفر قال وقف (جهاز اتوقف، تجميد، جهاز تاني) الفيديو بيتشال
+const PB = { log: null, timer: null };
+function stopPlayback(send) {
+  if (PB.timer) clearInterval(PB.timer);
+  if (send && PB.log) fetch(BASE + '/api/playback/end', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ log_id: PB.log }) }).catch(() => {});
+  PB.log = null; PB.timer = null;
+}
+window.addEventListener('pagehide', () => stopPlayback(true));
 async function openVideo(topic) {
   const x = t(), box = document.createElement('div');
+  stopPlayback(true); document.querySelectorAll('.modal').forEach(m => m.remove());
   box.className = 'modal'; box.innerHTML = `<div class="mbox"><div class="muted">${esc(x.loading)}</div><button data-a="vclose">${esc(x.close)}</button></div>`;
   document.body.appendChild(box);
-  const r = await api('video', { topic });
   const m = box.querySelector('.mbox');
-  if (r.error) { m.innerHTML = `<p>${esc(errText(r.error))}</p><button data-a="vclose">${esc(x.close)}</button>`; return; }
+  const fail = (code, reopen) => { m.innerHTML = `<p>${esc(errText(code))}</p><div class="acts">${reopen ? `<button data-a="reopen" data-v="${esc(topic)}">${esc(x.reopen)}</button>` : ''}<button class="ghost" data-a="vclose">${esc(x.close)}</button></div>`; };
+  if (!bound) {
+    const b = await api('device', { device_id: deviceId(), name: devName() });
+    if (b.error) return fail(b.error);
+    bound = true;
+  }
+  const r = await api('video', { topic, device_id: deviceId() });
+  if (r.error) { if (r.error === 'device_not_allowed') bound = false; return fail(r.error, r.error === 'view_limit' || r.error === 'expired'); }
   const v = r.data, w = v.watermark || {};
   const src = v.provider === 'youtube' ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.youtube_id)}?rel=0&modestbranding=1&playsinline=1`
     : `https://player.vdocipher.com/v2/?otp=${encodeURIComponent(v.otp)}&playbackInfo=${encodeURIComponent(v.playbackInfo)}`;
   m.innerHTML = `<div class="vwrap"><iframe src="${esc(src)}" allow="encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin"></iframe>
     ${v.provider === 'youtube' ? `<div class="wm" style="color:${esc(w.color || '#FF0000')};opacity:${Number(w.alpha) || 0.3}"><bdi>${esc(w.text || '')}</bdi></div>` : ''}</div>
     <button data-a="vclose" style="margin-top:10px">${esc(x.close)}</button>`;
+  PB.log = v.log_id;
+  PB.timer = setInterval(async () => {
+    if (!PB.log) return;
+    const h = await api('playback/heartbeat', { log_id: PB.log, seconds: 30 });
+    if (h.data && !h.data.active) { stopPlayback(false); m.innerHTML = `<p><b>${esc(t().stopped)}</b> ${esc(t().stop[h.data.reason] || '')}</p><button data-a="vclose">${esc(t().close)}</button>`; }
+  }, 30000);
 }
 
 // ---------------------------------------------------------------- الكويز
@@ -167,7 +211,13 @@ document.addEventListener('click', async e => {
   const a = b.dataset.a, v = b.dataset.v;
   if (a === 'page') { S.page = v; S.ticket = null; S.newT = false; render(); }
   if (a === 'watch') openVideo(v);
-  if (a === 'vclose') b.closest('.modal')?.remove();
+  if (a === 'vclose') { stopPlayback(true); b.closest('.modal')?.remove(); }
+  if (a === 'reopen') {
+    b.disabled = true;
+    const r = await api('reopen', { topic: v });
+    b.closest('.mbox').querySelector('p').textContent = r.error ? errText(r.error) : t().reopenSent;
+    b.remove();
+  }
   if (a === 'qstart') startQuiz(v);
   if (a === 'qback') { S.quiz = null; render(); }
   if (a === 'qsubmit') {

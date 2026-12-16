@@ -5,6 +5,7 @@
 // - الإعدادات للتطبيق: الواتساب والعلامة المائية والتعليمات بس، من غير أسعار ولا فوري (مفيش دفع في التطبيق).
 import { BillingError, type Db } from './billing.ts';
 import { SETTING_DEFAULTS } from './appdata.ts';
+import { Security } from './security.ts';
 
 const fail = (code: string): never => { throw new BillingError(code); };
 const isUuid = (s: unknown) => typeof s === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
@@ -21,8 +22,8 @@ export function publicSettings(db: Db) {
 }
 
 export class Portal {
-  private db: Db; private nowIso: () => string; private me: string;
-  constructor(db: Db, nowIso: () => string, student: string) { this.db = db; this.nowIso = nowIso; this.me = student; }
+  private db: Db; private nowIso: () => string; private me: string; private sec: Security;
+  constructor(db: Db, nowIso: () => string, student: string) { this.db = db; this.nowIso = nowIso; this.me = student; this.sec = new Security(db, nowIso); }
   private one(sql: string, ...a: unknown[]) { return this.db.all(sql, ...a)[0]; }
   private today() { return this.nowIso().slice(0, 10); }
 
@@ -36,10 +37,15 @@ export class Portal {
     const gs = this.myGroups();
     if (!gs.length) return [];
     return this.db.all(`select distinct c.id from class_groups g join courses c on c.id = g.course_id
-      where g.id in (${gs.map(() => '?').join(', ')}) and c.deleted_at is null`, ...gs).map(r => r.id as string);
+      where g.id in (${gs.map(() => '?').join(', ')}) and c.deleted_at is null`, ...gs).map(r => r.id as string)
+      .filter(id => !this.sec.frozen(this.me, id));   // المادة المجمّدة بتختفي لحد ما التجميد يخلص
   }
   course_ok(id: string) { this.course(id); return true; }
-  private course(id: unknown) { if (!isUuid(id) || !this.myCourses().includes(id as string)) fail('not_found'); return id as string; }
+  private course(id: unknown) {
+    if (!isUuid(id)) fail('not_found');
+    if (!this.myCourses().includes(id as string)) fail(this.sec.frozen(this.me, id as string) ? 'account_frozen' : 'not_found');
+    return id as string;
+  }
   // الموضوع مسموح لو منشور، ومادته من مواده، ولو تسجيل مجموعة يبقى من مجموعاته
   private topicOk(t: any) {
     if (!t || t.deleted_at || !t.published || !this.myCourses().includes(t.course_id)) return false;
@@ -95,16 +101,33 @@ export class Portal {
     return { key: f.r2_key as string, title: f.title as string };
   }
   // الفيديو: الكود + بيانات العلامة المائية (الاسم ورقم مخفي)، والـ Worker بيطلب OTP من VdoCipher
-  video(topicId: string) {
+  // قبل الكود: فحوص الجهاز والجلسة (Security.beginPlayback). الرفض بيرجع {allowed:false, reason}.
+  video(topicId: string, dev: { device_id: string; app_version?: string; ip?: string }) {
     const t = isUuid(topicId) && this.one('select * from topics where id = ?', topicId);
     if (!this.topicOk(t)) fail('not_found');
     if (!t.video_provider) fail('no_video');
+    const p: any = this.sec.beginPlayback(this.me, { id: t.id, course_id: t.course_id }, dev ?? ({} as any));
+    if (!p.allowed) return p;
     const s = this.one('select full_name, phone from students where id = ?', this.me);
     const phone = String(s.phone ?? '');
     return {
+      allowed: true, log_id: p.log_id, session_code: p.session_code,
       provider: t.video_provider as string, video_id: t.video_id as string,
-      watermark: { text: [s.full_name, phone ? phone.slice(0, 4) + '•••' + phone.slice(-3) : ''].filter(Boolean).join(' • '), ...this.wm() },
+      watermark: { text: [s.full_name, phone ? phone.slice(0, 4) + '•••' + phone.slice(-3) : '', p.session_code].filter(Boolean).join(' • '), ...this.wm() },
     };
+  }
+  // ---------------------------------------------------------------- الجهاز والتشغيل
+  device_bind(a: any) { return this.sec.bind(this.me, a ?? {}); }
+  device_state(a: any) { return this.sec.deviceState(this.me, a ?? {}); }
+  log_event(a: any) { return this.sec.logEvent(this.me, a ?? {}); }
+  playback_heartbeat(log: string, seconds: unknown) {
+    return this.sec.heartbeat(this.me, log, seconds, topic => this.topicOk(this.one('select * from topics where id = ?', topic)));
+  }
+  playback_end(log: string) { return this.sec.endPlayback(this.me, log); }
+  reopen_request(topicId: string, reason: unknown) {
+    const t = isUuid(topicId) && this.one('select * from topics where id = ?', topicId);
+    if (!this.topicOk(t)) fail('not_found');
+    return this.sec.requestReopen(this.me, t.id, reason);
   }
   private wm() {
     const st = publicSettings(this.db);

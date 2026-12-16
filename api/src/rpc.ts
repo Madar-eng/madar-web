@@ -6,6 +6,7 @@ import { Content } from './content.ts';
 import { Quiz } from './quiz.ts';
 import { AppData } from './appdata.ts';
 import { StudentAuth } from './student.ts';
+import { Security } from './security.ts';
 
 export interface TxDb extends Db { tx<T>(fn: () => T): T; }
 
@@ -14,6 +15,8 @@ const C = (b: Billing) => (b as any).content as Content;
 const Q = (b: Billing) => (b as any).quiz as Quiz;
 const D = (b: Billing) => (b as any).appdata as AppData;
 const SA = (b: Billing) => (b as any).auth as StudentAuth;
+const SEC = (b: Billing) => (b as any).security as Security;
+const ACT = (b: Billing) => (b as any).actor as string;
 const READ: Record<string, (b: Billing, a: any) => unknown> = {
   content_courses: b => C(b).content_courses(),
   content_course: (b, a) => C(b).content_course(a),
@@ -25,6 +28,8 @@ const READ: Record<string, (b: Billing, a: any) => unknown> = {
   student_quizzes: (b, a) => Q(b).student_quizzes(a),
   settings_get: b => D(b).settings_get(),
   student_login_get: (b, a) => SA(b).login_get(a),
+  security_student: (b, a) => SEC(b).security_student(a),
+  security_overview: (b) => SEC(b).security_overview(),
   support_list: (b, a) => D(b).support_list(a),
   support_counts: b => D(b).support_counts(),
   support_ticket: (b, a) => D(b).support_ticket(a),
@@ -66,6 +71,14 @@ const WRITE: Record<string, (b: Billing, a: any) => unknown> = {
   settings_save: (b, a) => D(b).settings_save(a),
   student_login_invite: (b, a) => SA(b).login_invite(a),   // من /api/student-login-invite بس (الـ Worker بيعمل التوكن)
   student_login_disable: (b, a) => SA(b).login_disable(a),
+  security_policies_save: (b, a) => SEC(b).security_policies_save(a),
+  device_revoke: (b, a) => SEC(b).device_revoke(a),
+  device_reset_state: (b, a) => SEC(b).device_reset_state(a),
+  student_max_devices: (b, a) => SEC(b).student_max_devices(a),
+  freeze_add: (b, a) => SEC(b).freeze_add(a, ACT(b)),
+  freeze_end: (b, a) => SEC(b).freeze_end(a),
+  reopen_resolve: (b, a) => SEC(b).reopen_resolve(a, ACT(b)),
+  risk_dismiss: (b, a) => SEC(b).risk_dismiss(a),
   support_reply: (b, a) => D(b).support_reply(a),
   support_status: (b, a) => D(b).support_status(a),
   support_link_student: (b, a) => D(b).support_link_student(a),
@@ -127,6 +140,8 @@ export function call(db: TxDb, actor: string, name: string, args: unknown, opts:
   (b as any).quiz = new Quiz(db, nowIso, actor);
   (b as any).appdata = new AppData(db, nowIso, actor);
   (b as any).auth = new StudentAuth(db, nowIso);
+  (b as any).security = new Security(db, nowIso);
+  (b as any).actor = actor;
   if (READ[name]) return db.tx(() => READ[name](b, a));
   const w = WRITE[name] ?? (opts.staging ? STAGING[name] && ((bb: Billing, x: any) => STAGING[name](db, x)) : undefined);
   if (!w) throw new BillingError('not_found');

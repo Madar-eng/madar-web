@@ -369,6 +369,97 @@ create table if not exists import_map (
   local_id text not null,
   primary key (source, kind, ext_id)
 );
+-- الأجهزة والأمان (المرحلة 3): نفس قواعد Supabase (001_platform_core.sql)
+create table if not exists security_policies (
+  key text primary key,
+  value text not null,
+  updated_at text not null
+);
+create table if not exists student_limits (
+  student_id text primary key references students(id),
+  max_devices integer not null check (max_devices between 1 and 5)
+);
+create table if not exists student_devices (
+  id text primary key,
+  student_id text not null references students(id),
+  device_id text not null,
+  name text,
+  role text not null check (role in ('primary', 'backup')),
+  app_version text,
+  os_version text,
+  state text not null default 'normal' check (state in ('normal', 'suspicious', 'restricted')),
+  state_reason text,
+  bound_at text not null,
+  last_seen_at text,
+  revoked_at text,
+  unique (student_id, device_id)
+);
+create table if not exists student_events (
+  id text primary key,
+  student_id text not null references students(id),
+  type text not null,
+  entity_id text,
+  data text not null default '{}',
+  device_id text,
+  created_at text not null
+);
+create index if not exists student_events_idx on student_events(student_id, created_at);
+create table if not exists risk_signals (
+  id text primary key,
+  student_id text not null references students(id),
+  signal text not null,
+  weight integer not null check (weight between 1 and 100),
+  detail text not null default '{}',
+  dismissed_at text,
+  created_at text not null
+);
+create index if not exists risk_signals_idx on risk_signals(student_id, created_at);
+create table if not exists student_freezes (
+  id text primary key,
+  student_id text not null references students(id),
+  course_id text references courses(id),
+  starts_at text not null,
+  ends_at text not null,
+  reason text not null,
+  created_by text,
+  created_at text not null,
+  check (ends_at > starts_at)
+);
+create index if not exists student_freezes_idx on student_freezes(student_id);
+create table if not exists playback_log (
+  id text primary key,
+  student_id text not null references students(id),
+  topic_id text not null references topics(id),
+  course_id text not null,
+  device_id text not null,
+  ip text,
+  created_at text not null,
+  last_heartbeat_at text not null,
+  ended_at text,
+  seconds_watched integer not null default 0,
+  counted integer not null default 0 check (counted in (0, 1))
+);
+create index if not exists playback_student_idx on playback_log(student_id, topic_id, created_at);
+create table if not exists viewing_overrides (
+  student_id text not null references students(id),
+  topic_id text not null references topics(id),
+  extra_sessions integer not null default 0,
+  extended_until text,
+  granted_by text,
+  created_at text not null,
+  primary key (student_id, topic_id)
+);
+create table if not exists reopen_requests (
+  id text primary key,
+  student_id text not null references students(id),
+  topic_id text not null references topics(id),
+  reason text,
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  created_at text not null,
+  resolved_by text,
+  resolved_at text
+);
+create index if not exists reopen_status_idx on reopen_requests(status, created_at);
 create table if not exists audit_log (
   seq integer primary key autoincrement,
   at text not null,

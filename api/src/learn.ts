@@ -65,7 +65,7 @@ export async function learn(req: Request, env: Env, url: URL, base: string, secu
     return json({ data: await (stub as any).publicSettings() }, 200, { 'cache-control': 'public, max-age=300' });
   }
   const KNOWN_GET = /^\/api\/(courses(\/[0-9a-f-]{36})?|support(\/[0-9a-f-]{36})?|quizzes\/[0-9a-f-]{36}|files\/[0-9a-f-]{36}|qbank\/[0-9a-f-]{36}\/[0-9a-f]{64}\.(png|jpg|jpeg|webp))$/;
-  const KNOWN_POST = /^\/api\/(login|setup-info|setup|logout|password|support(\/[0-9a-f-]{36}\/reply)?|quizzes\/[0-9a-f-]{36}\/submit|video)$/;
+  const KNOWN_POST = /^\/api\/(login|setup-info|setup|logout|password|support(\/[0-9a-f-]{36}\/reply)?|quizzes\/[0-9a-f-]{36}\/submit|video|device|device\/state|events|playback\/heartbeat|playback\/end|reopen)$/;
   if (req.method === 'GET') {
     if (!KNOWN_GET.test(path)) return json({ error: 'not_found' }, 404);
     if (!sessionHash) return json({ error: 'signed_out' }, 401);
@@ -159,14 +159,28 @@ export async function learn(req: Request, env: Env, url: URL, base: string, secu
   if (m) return out(await portal('quiz_submit', m[1], b.answers));
   // الفيديو: YouTube بيرجع الكود والعلامة المائية، وVdoCipher محتاج OTP (لو المفتاح مش موجود = video_unavailable)
   if (path === '/api/video') {
-    const r = await portal('video', b.topic);
+    const r = await portal('video', b.topic, { device_id: b.device_id, app_version: b.app_version, ip });
     if (r.error) return out(r);
     const v = r.data;
-    if (v.provider === 'youtube') return json({ data: { provider: 'youtube', youtube_id: v.video_id, watermark: v.watermark } });
-    if (!env.VDOCIPHER_API_SECRET) return json({ error: 'video_unavailable' }, 503);
+    // رفض من فحوص الجهاز والجلسة: 403 بالسبب (device_not_allowed، concurrent_session، view_limit، ...)
+    if (!v.allowed) { const { allowed, reason, ...extra } = v; return json({ error: reason, ...extra }, 403); }
+    const pb = { log_id: v.log_id, session_code: v.session_code };
+    if (v.provider === 'youtube') return json({ data: { provider: 'youtube', youtube_id: v.video_id, watermark: v.watermark, ...pb } });
+    if (!env.VDOCIPHER_API_SECRET) { await portal('playback_end', v.log_id); return json({ error: 'video_unavailable' }, 503); }
     const otp = await vdoOtp(env.VDOCIPHER_API_SECRET, v.video_id, v.watermark);
-    if (!otp) return json({ error: 'provider_error' }, 502);
-    return json({ data: { provider: 'vdocipher', otp: otp.otp, playbackInfo: otp.playbackInfo, watermark: v.watermark } });
+    if (!otp) { await portal('playback_end', v.log_id); return json({ error: 'provider_error' }, 502); }
+    return json({ data: { provider: 'vdocipher', otp: otp.otp, playbackInfo: otp.playbackInfo, watermark: v.watermark, ...pb } });
   }
+  // الجهاز: التطبيق (أو المتصفح) بيسجّل جهازه بعد الدخول، وبيبلّغ بحالته وبالأحداث
+  if (path === '/api/device') {
+    const r = await portal('device_bind', { device_id: b.device_id, name: b.name, app_version: b.app_version, os_version: b.os_version });
+    if (!r.error && r.data?.status === 'device_limit') return json({ error: 'device_limit', max: r.data.max }, 403);
+    return out(r);
+  }
+  if (path === '/api/device/state') return out(await portal('device_state', { device_id: b.device_id, state: b.state, reason: b.reason }));
+  if (path === '/api/events') return out(await portal('log_event', { type: b.type, entity_id: b.entity_id, data: b.data, device_id: b.device_id }));
+  if (path === '/api/playback/heartbeat') return out(await portal('playback_heartbeat', b.log_id, b.seconds));
+  if (path === '/api/playback/end') return out(await portal('playback_end', b.log_id));
+  if (path === '/api/reopen') return out(await portal('reopen_request', b.topic, b.reason));
   return json({ error: 'not_found' }, 404);
 }

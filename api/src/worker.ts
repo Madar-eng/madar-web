@@ -7,6 +7,7 @@ import { Billing, BillingError } from './billing.ts';
 import { verifyAccess } from './access.ts';
 import { StudentAuth } from './student.ts';
 import { Portal, publicSettings } from './portal.ts';
+import { Security } from './security.ts';
 import { learn, randomHex, sha256hex } from './learn.ts';
 
 export interface Env {
@@ -210,6 +211,7 @@ export default {
   // نسخة كل ليلة على R2 (3 الصبح بتوقيت قطر)، ونحتفظ بآخر 90 يوم
   async scheduled(_c: ScheduledController, env: Env): Promise<void> {
     await backup(env);
+    await (env.BILLING.get(env.BILLING.idFromName('billing')) as any).purgeSecurity();
   },
 };
 
@@ -300,7 +302,8 @@ export class BillingDO extends DurableObject<Env> {
   }
   // صفحة الطالب بعد الدخول: الجلسة بتحدد الطالب، والعملية من القايمة دي بس
   async portal(sessionHash: string, op: string, ...args: unknown[]) {
-    const OPS = ['courses', 'course_get', 'course_ok', 'file_key', 'video', 'quiz_get', 'quiz_submit', 'tickets', 'ticket_get', 'ticket_create', 'ticket_reply'];
+    const OPS = ['courses', 'course_get', 'course_ok', 'file_key', 'video', 'quiz_get', 'quiz_submit', 'tickets', 'ticket_get', 'ticket_create', 'ticket_reply',
+      'device_bind', 'device_state', 'log_event', 'playback_heartbeat', 'playback_end', 'reopen_request'];
     if (!OPS.includes(op)) return { error: 'not_found' };
     const now = () => new Date().toISOString();
     try {
@@ -316,6 +319,8 @@ export class BillingDO extends DurableObject<Env> {
     }
   }
   async publicSettings() { return publicSettings(this.db); }
+  // تنضيف يومي بعد النسخة: أحداث الطلبة أقدم من 180 يوم، وجلسات التشغيل المنتهية أقدم من سنة
+  async purgeSecurity() { this.db.tx(() => new Security(this.db, () => new Date().toISOString()).purge()); }
   async calendarIcs(token: string) { return new Billing(this.db, 'calendar').calendarIcs(token); }
   async dump(): Promise<string> {
     const out: Record<string, unknown[]> = {};

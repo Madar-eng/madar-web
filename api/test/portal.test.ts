@@ -94,10 +94,12 @@ test('المحتوى والملفات والفيديو بالصلاحيات', as
   assert.equal((await t.req('s1', `/api/files/${w.files.draft}`)).status, 404, 'ملف موضوع مش منشور');
   assert.equal((await t.req('s1', `/api/files/${w.files.recB}`)).status, 404, 'ملف تسجيل مجموعة تانية');
   // الفيديو
-  r = await t.req('s1', '/api/video', { topic: w.pub });
+  assert.equal((await t.req('s1', '/api/video', { topic: w.pub })).body.error, 'device_not_allowed', 'لازم جهاز متسجّل');
+  assert.equal((await t.req('s1', '/api/device', { device_id: 'web-aaaaaaaa1111', name: 'Browser' })).status, 200);
+  r = await t.req('s1', '/api/video', { topic: w.pub, device_id: 'web-aaaaaaaa1111' });
   assert.equal(r.body.data.youtube_id, 'dQw4w9WgXcQ');
-  assert.equal(r.body.data.watermark.text, 'S1 • +974•••234');
-  assert.equal((await t.req('s1', '/api/video', { topic: w.recB })).status, 404);
+  assert.equal(r.body.data.watermark.text, 'S1 • +974•••234 • ' + r.body.data.session_code);
+  assert.equal((await t.req('s1', '/api/video', { topic: w.recB, device_id: 'web-aaaaaaaa1111' })).status, 404);
   // لو ساب المجموعة: كله بيقفل
   t.rpc('member_update', { group_id: w.ga, student_id: U(1), values: { left_on: '2020-01-01' } });
   assert.deepEqual((await t.req('s1', '/api/courses')).body.data, []);
@@ -180,4 +182,105 @@ test('إعدادات التطبيق وتوكن التطبيق', async () => {
   assert.equal((await t.req('web', '/api/login', { email: 's1@example.com', password: 'password 123' }, { origin: 'https://evil.test' })).status, 403);
   await t.req('app', '/api/logout', {}, { ...APP, authorization: `Bearer ${bearer}` });
   assert.equal((await t.req('app', '/api/courses', undefined, { ...APP, authorization: `Bearer ${bearer}` })).status, 401);
+});
+
+test('الأجهزة: جهازين بس، وإيقاف جهاز من اللوحة، ونقاط الخطورة', async () => {
+  const t = setup(); world(t);
+  await t.signIn('s1', U(1), 's1@example.com');
+  const dev = (id: string, extra: any = {}) => t.req('s1', '/api/device', { device_id: id, name: id, app_version: '1.0.0', ...extra });
+  assert.equal((await dev('phone-11111111')).body.data.role, 'primary');
+  assert.equal((await dev('phone-11111111')).status, 200, 'نفس الجهاز تاني = عادي');
+  assert.equal((await dev('ipad-22222222')).body.data.role, 'backup');
+  let r = await dev('other-33333333');
+  assert.equal(r.status, 403); assert.equal(r.body.error, 'device_limit');
+  assert.equal((await dev('bad id')).body.error, 'bad_device');
+  let v = t.rpc('security_student', { p_student: U(1) }) as any;
+  assert.equal(v.devices.length, 2);
+  assert.equal(v.risk.score, 25, 'device_change 10 + device_limit_hit 15');
+  assert.equal(v.risk.level, 'normal');
+  // الأدمن يوقف جهاز = مكان فاضي
+  t.rpc('device_revoke', { p_device: v.devices[1].id });
+  assert.equal((await dev('other-33333333')).status, 200);
+  // حد خاص بالطالب
+  t.rpc('student_max_devices', { p_student: U(1), p_max: 3 });
+  assert.equal((await dev('fourth-44444444')).status, 200);
+  assert.throws(() => t.rpc('student_max_devices', { p_student: U(1), p_max: 9 }), /bad_policy/);
+  t.rpc('risk_dismiss', { p_student: U(1) });
+  assert.equal((t.rpc('security_student', { p_student: U(1) }) as any).risk.score, 0);
+});
+
+test('التشغيل: جلسة واحدة في نفس الوقت، والنبض، والجهاز المقيّد، والتحديث الإجباري', async () => {
+  const t = setup(), w = world(t);
+  await t.signIn('s1', U(1), 's1@example.com');
+  for (const d of ['phone-11111111', 'ipad-22222222']) await t.req('s1', '/api/device', { device_id: d, app_version: '1.0.0' });
+  const play = (d: string, extra: any = {}) => t.req('s1', '/api/video', { topic: w.pub, device_id: d, ...extra });
+  const a = (await play('phone-11111111')).body.data;
+  assert.ok(a.log_id);
+  let r = await play('ipad-22222222');
+  assert.equal(r.status, 403); assert.equal(r.body.error, 'concurrent_session', 'جهاز تاني وقت التشغيل');
+  assert.equal((await t.req('s1', '/api/playback/heartbeat', { log_id: a.log_id, seconds: 30 })).body.data.active, true);
+  await t.req('s1', '/api/playback/end', { log_id: a.log_id });
+  assert.equal((await t.req('s1', '/api/playback/heartbeat', { log_id: a.log_id, seconds: 30 })).body.data.active, false);
+  const b = (await play('ipad-22222222')).body.data;
+  assert.ok(b.log_id, 'بعد ما الأولى خلصت');
+  // الأدمن يوقف الجهاز أثناء التشغيل = النبض الجاي يقفل
+  const devs = (t.rpc('security_student', { p_student: U(1) }) as any).devices;
+  t.rpc('device_revoke', { p_device: devs.find((d: any) => d.name === null && d.role === 'backup').id });
+  assert.deepEqual((await t.req('s1', '/api/playback/heartbeat', { log_id: b.log_id, seconds: 30 })).body.data, { active: false, reason: 'device_revoked' });
+  // جهاز مقيّد (جيلبريك) = ممنوع، وإعادة الضبط من اللوحة ترجّعه
+  await t.req('s1', '/api/device/state', { device_id: 'phone-11111111', state: 'restricted', reason: 'jailbreak' });
+  assert.equal((await play('phone-11111111')).body.error, 'device_restricted');
+  let ov = t.rpc('security_overview', {}) as any;
+  assert.equal(ov.restricted.length, 1);
+  t.rpc('device_reset_state', { p_device: ov.restricted[0].id, p_reason: 'checked' });
+  assert.equal((await play('phone-11111111')).status, 200);
+  // تسجيل الشاشة بيقفل الجلسة
+  const c = (await play('phone-11111111')).body.data;
+  await t.req('s1', '/api/events', { type: 'screen_capture_started', device_id: 'phone-11111111' });
+  assert.equal((await t.req('s1', '/api/playback/heartbeat', { log_id: c.log_id, seconds: 10 })).body.data.active, false);
+  assert.equal((await t.req('s1', '/api/events', { type: 'hack' })).body.error, 'event_not_allowed');
+  // أقل نسخة
+  t.rpc('security_policies_save', { p_values: { critical_app_version: '1.2.0' } });
+  assert.equal((await play('phone-11111111')).body.error, 'update_required');
+  assert.equal((await play('phone-11111111', { app_version: '1.2.1' })).status, 200);
+  assert.throws(() => t.rpc('security_policies_save', { p_values: { critical_app_version: 'x' } }), /bad_policy/);
+  assert.throws(() => t.rpc('security_policies_save', { p_values: { nope: '1' } }), /bad_policy/);
+});
+
+test('التجميد وحد المشاهدات وطلب إعادة الفتح', async () => {
+  const t = setup(), w = world(t);
+  await t.signIn('s1', U(1), 's1@example.com');
+  await t.req('s1', '/api/device', { device_id: 'phone-11111111' });
+  const play = () => t.req('s1', '/api/video', { topic: w.pub, device_id: 'phone-11111111' });
+  const x = (await play()).body.data;
+  // تجميد المادة: بتختفي، والتشغيل الشغال بيقف
+  const now = Date.now(), iso = (ms: number) => new Date(now + ms).toISOString();
+  const f = t.rpc('freeze_add', { p_student: U(1), p_course: w.aech, p_start: iso(-1000), p_end: iso(864e5), p_reason: 'exams' }) as any;
+  assert.deepEqual((await t.req('s1', '/api/courses')).body.data, []);
+  assert.equal((await t.req('s1', `/api/courses/${w.aech}`)).body.error, 'account_frozen');
+  assert.deepEqual((await t.req('s1', '/api/playback/heartbeat', { log_id: x.log_id, seconds: 30 })).body.data, { active: false, reason: 'account_frozen' });
+  assert.equal((await play()).status, 404);
+  assert.throws(() => t.rpc('freeze_add', { p_student: U(1), p_course: null, p_start: iso(0), p_end: iso(1e6), p_reason: 'x' }), /freeze_overlaps_existing/);
+  assert.throws(() => t.rpc('freeze_add', { p_student: U(1), p_start: iso(1e6), p_end: iso(0), p_reason: 'x' }), /freeze_bad_range/);
+  assert.equal((t.rpc('security_overview', {}) as any).frozen_now.length, 1);
+  t.rpc('freeze_end', { p_id: f.id });
+  assert.equal((await t.req('s1', '/api/courses')).body.data.length, 1);
+  // حد المشاهدات: مشاهدة واحدة (بتتحسب بعد 30 ثانية)
+  t.rpc('security_policies_save', { p_values: { max_playback_sessions: '1' } });
+  const y = (await play()).body.data;
+  await t.req('s1', '/api/playback/heartbeat', { log_id: y.log_id, seconds: 30 });
+  let r = await play();
+  assert.equal(r.body.error, 'view_limit'); assert.equal(r.body.limit, 1);
+  assert.equal((await t.req('s1', '/api/reopen', { topic: w.pub, reason: 'exam tomorrow' })).status, 200);
+  await t.req('s1', '/api/reopen', { topic: w.pub });   // طلب واحد معلّق بس
+  const ov = t.rpc('security_overview', {}) as any;
+  assert.equal(ov.reopen.length, 1);
+  assert.equal((await t.req('s1', '/api/reopen', { topic: w.recB })).status, 404, 'موضوع مش بتاعه');
+  t.rpc('reopen_resolve', { p_id: ov.reopen[0].id, p_approve: true, p_extra: 2 });
+  assert.equal((await play()).status, 200);
+  assert.throws(() => t.rpc('reopen_resolve', { p_id: ov.reopen[0].id, p_approve: true }), /request_unavailable/);
+  // سجل اللوحة
+  const v = t.rpc('security_student', { p_student: U(1) }) as any;
+  assert.ok(v.events.some((e: any) => e.type === 'reopen_requested'));
+  assert.equal(v.reopen[0].status, 'approved');
 });

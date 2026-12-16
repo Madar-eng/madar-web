@@ -250,8 +250,6 @@ accStudentPage = function () {
   return h + `<div class="card"><b>المحتوى</b><div class="mut">المواد المفتوحة له من خلال مجموعاته.</div>
     ${courses.map(c => `<div class="row" style="align-items:center;border-top:1px solid var(--line);padding:6px 0"><div>${c.code ? ltr(c.code) + ' · ' : ''}<a href="#" data-a="stcourse" data-v="${c.id}">${ltr(c.title)}</a>
       <div class="mut">${esc(arCount(c.published_topics, 'موضوع منشور', 'موضوعان منشوران', 'مواضيع منشورة', 'موضوعًا منشورًا'))}${c.recordings ? ` · ${esc(arCount(c.recordings, 'تسجيل', 'تسجيلان', 'تسجيلات', 'تسجيلًا'))}` : ''}</div></div></div>`).join('')
-      || `<div class="mut" style="margin-top:6px">${S.cList ? 'لا توجد مواد مرتبطة بمجموعاته. اربط المجموعة بمادتها من «المحتوى» ← المادة ← «المجموعات المرتبطة».' : 'جارٍ التحميل…'}</div>`}</div>
-   <div class="card"><b>الأجهزة والأمان</b><div class="mut">الأجهزة والتجميد وطلبات إعادة الفتح ما زالت في لوحة الإدارة الحالية إلى أن ينتقل دخول الطلاب إلى هنا.</div>
-    <div class="acts"><a class="btn ghost sm" href="https://madareng.net/admin" target="_blank" rel="noopener">فتح لوحة madareng.net</a></div></div>`;
+      || `<div class="mut" style="margin-top:6px">${S.cList ? 'لا توجد مواد مرتبطة بمجموعاته. اربط المجموعة بمادتها من «المحتوى» ← المادة ← «المجموعات المرتبطة».' : 'جارٍ التحميل…'}</div>`}</div>`;   // الأجهزة والأمان: كارت حقيقي في billing-security.js
 };
 A.stcourse = id => bTry(async () => { S.bstu = null; S.bgp = null; S.accTab = 'content'; await cLoad(id); render(); window.scrollTo(0, 0); });
