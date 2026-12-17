@@ -76,6 +76,7 @@ const WRITE: Record<string, (b: Billing, a: any) => unknown> = {
   security_policies_save: (b, a) => SEC(b).security_policies_save(a),
   device_revoke: (b, a) => SEC(b).device_revoke(a),
   device_reset_state: (b, a) => SEC(b).device_reset_state(a),
+  devices_reset: (b, a) => SEC(b).devices_reset(a),
   student_max_devices: (b, a) => SEC(b).student_max_devices(a),
   freeze_add: (b, a) => SEC(b).freeze_add(a, ACT(b)),
   freeze_end: (b, a) => SEC(b).freeze_end(a),

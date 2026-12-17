@@ -6,7 +6,7 @@ const SEC_STATE = { normal: ['سليم', 'approved'], suspicious: ['مشتبه',
 const SEC_LVL = { normal: ['طبيعي', 'approved'], suspicious: ['مشتبه', 'pending'], high: ['مرتفع', 'rejected'], critical: ['حرج', 'rejected'] };
 const SEC_SIG = { device_change: 'جهاز جديد', device_limit_hit: 'محاولة جهاز زائد', device_suspicious: 'جهاز مشتبه', device_restricted: 'جهاز مقيّد',
   concurrent_session: 'تشغيل من جهازين', screen_capture: 'تسجيل الشاشة أو لقطة' };
-const SEC_EV = { device_added: 'أُضيف جهاز', device_limit: 'رُفض جهاز زائد', device_state: 'تغيّرت حالة الجهاز', device_state_reset: 'أُعيد ضبط الجهاز',
+const SEC_EV = { device_added: 'أُضيف جهاز', device_limit: 'رُفض جهاز زائد', device_state: 'تغيّرت حالة الجهاز', device_state_reset: 'أُعيد ضبط الجهاز', devices_reset: 'أُعيد ضبط كل الأجهزة',
   playback_started: 'بدأ التشغيل', playback_denied: 'رُفض التشغيل', concurrent_playback: 'تشغيل من جهاز آخر', reopen_requested: 'طلب إعادة فتح',
   screen_capture_started: 'بدأ تسجيل الشاشة', screenshot_taken: 'لقطة شاشة', app_open: 'فتح التطبيق', login: 'دخول' };
 const SEC_POL = [
@@ -74,6 +74,7 @@ accStudentPage = function () {
       <div style="min-width:0"><bdi>${esc(d.name || 'جهاز')}</bdi> · ${SEC_ROLE[d.role] || d.role} ${d.revoked_at ? '<span class="pill">موقوف</span>' : secPill(SEC_STATE, d.state)}
         <div class="mut">${d.app_version ? 'الإصدار <bdi dir="ltr">' + esc(d.app_version) + '</bdi> · ' : ''}${d.os_version ? '<bdi dir="ltr">' + esc(d.os_version) + '</bdi> · ' : ''}${d.last_seen_at ? 'آخر ظهور ' + esc(secDt(d.last_seen_at)) : 'سُجّل ' + esc(secDt(d.bound_at))}${d.state_reason ? ' · <bdi>' + esc(d.state_reason) + '</bdi>' : ''}</div></div>
       ${d.revoked_at ? '' : `<div class="acts" style="flex:none">${d.state !== 'normal' ? `<button class="btn ghost sm" data-a="secreset" data-v="${d.id}">إعادة الضبط</button>` : ''}<button class="btn ghost sm" data-a="secrevoke" data-v="${d.id}">إيقاف الجهاز</button></div>`}</div>`).join('') || '<div class="mut" style="margin-top:6px">لم يُسجَّل أي جهاز بعد.</div>'}
+    ${live.length ? `<div class="acts" style="margin:6px 0"><button class="btn ghost sm" data-a="secdevreset">إعادة ضبط الأجهزة</button><span class="mut">تُوقَف كل أجهزته، ويُسجَّل أول جهاز يدخل منه بعد ذلك.</span></div>` : ''}
     <div class="row" style="align-items:center;border-top:1px solid var(--line);padding:6px 0"><label>عدد الأجهزة المسموح</label>
       <select id="sec_max" style="flex:none;min-width:150px"><option value="">الافتراضي (${esc(String(V.default_max_devices))})</option>${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${V.max_devices === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
     <details style="margin-top:8px"><summary><b>التجميد</b>${V.freezes.length ? ' · ' + esc(arCount(V.freezes.length, 'مرة', 'مرتان', 'مرات', 'مرة', true)) : ''}</summary>
@@ -118,6 +119,10 @@ Object.assign(A, {
   secrevoke(id) {
     if (!confirm('إيقاف هذا الجهاز؟ سيتوقف أي فيديو يعمل عليه، ويحتاج الطالب إلى تسجيله من جديد إن كان لديه مكان.')) return;
     return bTry(async () => { await cRpc('device_revoke', { p_device: id }); toast('أُوقف الجهاز.'); await secRefresh(); });
+  },
+  secdevreset() {
+    if (!confirm('إيقاف كل أجهزة هذا الطالب؟ سيُسجَّل أول جهاز يدخل منه بعد ذلك.')) return;
+    return bTry(async () => { const r = await cRpc('devices_reset', { p_student: S.bstu.id }); toast(r.revoked ? 'أُعيد ضبط الأجهزة.' : 'لا توجد أجهزة.'); await secRefresh(); });
   },
   secreset(id) { return bTry(async () => { await cRpc('device_reset_state', { p_device: id, p_reason: 'من اللوحة' }); toast('أُعيد ضبط الجهاز.'); await secRefresh(); }); },
   secmax() { const v = $('#sec_max').value; return bTry(async () => { await cRpc('student_max_devices', { p_student: S.bstu.id, p_max: v ? Number(v) : null }); toast('حُفظ عدد الأجهزة.'); await secRefresh(); }); },

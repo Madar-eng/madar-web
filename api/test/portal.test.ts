@@ -220,6 +220,12 @@ test('الأجهزة: جهازين بس، وإيقاف جهاز من اللوح�
   t.rpc('student_max_devices', { p_student: U(1), p_max: 3 });
   assert.equal((await dev('fourth-44444444')).status, 200);
   assert.throws(() => t.rpc('student_max_devices', { p_student: U(1), p_max: 9 }), /bad_policy/);
+  // إعادة ضبط كل الأجهزة: المحتوى يقف، وأول جهاز بعدها يتسجّل
+  assert.equal((t.rpc('devices_reset', { p_student: U(1) }) as any).revoked, 3);
+  assert.equal((await t.req('s1', '/api/courses/' + U(9))).body.error, 'device_not_allowed');
+  assert.equal((await dev('new-55555555')).body.data.role, 'primary');
+  assert.equal((t.rpc('devices_reset', { p_student: U(1) }) as any).revoked, 1);
+  assert.throws(() => t.rpc('devices_reset', { p_student: U(99) }), /not_found/);
   t.rpc('risk_dismiss', { p_student: U(1) });
   assert.equal((t.rpc('security_student', { p_student: U(1) }) as any).risk.score, 0);
 });

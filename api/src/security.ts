@@ -249,6 +249,15 @@ export class Security {
     this.endSessions('student_id = ? and device_id = ?', d.student_id, d.device_id);
     return null;
   }
+  // إعادة ضبط أجهزة الطالب: كل أجهزته تتوقف، وأول جهاز يدخل منه بعدها يتسجّل من جديد
+  devices_reset(a: { p_student: string }) {
+    if (!isUuid(a?.p_student) || !this.one('select 1 x from students where id = ?', a.p_student)) fail('not_found');
+    const n = this.db.all('select id from student_devices where student_id = ? and revoked_at is null', a.p_student).length;
+    this.db.run('update student_devices set revoked_at = ? where student_id = ? and revoked_at is null', this.nowIso(), a.p_student);
+    this.endSessions('student_id = ?', a.p_student);
+    this.event(a.p_student, 'devices_reset', { count: n }, null);
+    return { revoked: n };
+  }
   device_reset_state(a: { p_device: string; p_reason?: string }) {
     const d = this.device(a?.p_device);
     this.db.run("update student_devices set state = 'normal', state_reason = null where id = ?", d.id);
