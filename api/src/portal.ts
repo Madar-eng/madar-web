@@ -102,7 +102,7 @@ export class Portal {
     if (f.topic_id && !this.topicOk(this.one('select * from topics where id = ?', f.topic_id))) fail('not_found');
     return { key: f.r2_key as string, title: f.title as string };
   }
-  // الفيديو: الكود + بيانات العلامة المائية (الاسم ورقم مخفي)، والـ Worker بيطلب OTP من VdoCipher
+  // الفيديو: الكود + بيانات العلامة المائية (الاسم الكامل ورقم الموبايل كامل، قرار أحمد 17 ديسمبر)، والـ Worker بيطلب OTP من VdoCipher
   // قبل الكود: فحوص الجهاز والجلسة (Security.beginPlayback). الرفض بيرجع {allowed:false, reason}.
   video(topicId: string, dev: { device_id: string; app_version?: string; ip?: string }) {
     const t = isUuid(topicId) && this.one('select * from topics where id = ?', topicId);
@@ -115,7 +115,7 @@ export class Portal {
     return {
       allowed: true, log_id: p.log_id, session_code: p.session_code,
       provider: t.video_provider as string, video_id: t.video_id as string,
-      watermark: { text: [s.full_name, phone ? phone.slice(0, 4) + '•••' + phone.slice(-3) : '', p.session_code].filter(Boolean).join(' • '), ...this.wm() },
+      watermark: { text: [s.full_name, phone].filter(Boolean).join(' • '), ...this.wm() },
     };
   }
   // ---------------------------------------------------------------- الجهاز والتشغيل

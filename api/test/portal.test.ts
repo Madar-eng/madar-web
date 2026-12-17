@@ -106,7 +106,7 @@ test('المحتوى والملفات والفيديو بالصلاحيات', as
   assert.equal((await t.req('s1', '/api/device', { device_id: 'web-aaaaaaaa1111', name: 'Browser' })).status, 200);
   r = await t.req('s1', '/api/video', { topic: w.pub, device_id: 'web-aaaaaaaa1111' });
   assert.equal(r.body.data.youtube_id, 'dQw4w9WgXcQ');
-  assert.equal(r.body.data.watermark.text, 'S1 • +974•••234 • ' + r.body.data.session_code);
+  assert.equal(r.body.data.watermark.text, 'S1 • +97455551234');
   assert.equal((await t.req('s1', '/api/video', { topic: w.recB, device_id: 'web-aaaaaaaa1111' })).status, 404);
   // لو ساب المجموعة: كله بيقفل
   t.rpc('member_update', { group_id: w.ga, student_id: U(1), values: { left_on: '2020-01-01' } });
