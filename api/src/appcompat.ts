@@ -300,7 +300,10 @@ export class AppCompat extends Portal {
       questions: (j(at.snapshot) as any[]).map(e => ({
         id: e.id, type: e.type ?? 'mcq', question_text: e.text, options: e.options, option_images: e.option_images ?? [], unit: e.unit ?? null,
         given: e.type === 'numeric' || e.type === 'essay' ? d[e.id] ?? null : undefined, answer: e.answer ?? null, tolerance: e.tolerance ?? null,
-        self_mark: e.type === 'essay' ? (j(this.one('select response from quiz_answers where attempt_id = ? and question_id = ?', at.id, e.id)?.response)?.m ?? null) : undefined,
+        ...(() => {
+          const w = this.one('select response, is_correct from quiz_answers where attempt_id = ? and question_id = ?', at.id, e.id);
+          return { is_correct: !!w?.is_correct, self_mark: e.type === 'essay' ? (j(w?.response)?.m ?? null) : undefined };
+        })(),
         selected: Number.isInteger(d[e.id]) ? d[e.id] : null, correct_option: e.correct_pos,
         explanation: e.explanation, explanation_ar: null, topic: e.topic, explain_lesson_id: null, explain_seconds: null,
         ...(() => { const r = this.one('select image_key, bank_id from quiz_questions where id = ?', e.id) ?? {}; return img(r, true, !!this.qmeta(r).explain_image); })(),
@@ -426,9 +429,8 @@ export class AppCompat extends Portal {
         && !this.one('select 1 x from quiz_attempts where quiz_id = ? and student_id = ?', q.quiz_id, this.me)) fail('not_submitted');
       return m?.explain_image ? m.explain_image as string : fail('not_found');
     }
-    const o = /^opt([0-9]{1,2})$/.exec(String(a.which ?? ''));
-    const k = o ? (j(m?.option_images) ?? [])[Number(o[1])] : null;
-    return k ? k as string : fail('not_found');
+    // صور الاختيارات بتيجي روابط جاهزة في option_images بنفس ترتيب العرض (بعد الخلط)
+    return fail('not_found');
   }
 
   // ---------------------------------------------------------------- الدعم (بنفس أعمدة support_tickets القديمة)

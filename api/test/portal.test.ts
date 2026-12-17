@@ -433,7 +433,8 @@ test('الرقمي بفرق مسموح (5٪ افتراضي، وفرق السؤا
   const rv = await call('get_attempt_review', { p_attempt: st.attempt_id });
   assert.equal(rv.questions.find((x: any) => x.type === 'essay').self_mark, false);
   assert.equal(await call('question_image_key', { question: pick.id, which: 'explain' }), img('b'));
-  assert.equal(await call('question_image_key', { question: pick.id, which: 'opt0' }), img('a'));
+  assert.equal(pick.option_images[pick.options.indexOf('a')], '/api/' + img('a'), 'صورة الاختيار بترتيب العرض');
+  assert.deepEqual(rv.questions.map((x: any) => x.is_correct), fin.results.map((x: any) => x.is_correct));
 });
 
 test('ملف المحتوى بمعرّفات ثابتة: إعادة الرفع بتحدّث من غير تكرار، والـ PDF بيتستبدل في مكانه بنفس المعرّف', async () => {
