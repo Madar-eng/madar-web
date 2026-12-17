@@ -126,6 +126,24 @@ function stopPlayback(send) {
   PB.log = null; PB.timer = null;
 }
 window.addEventListener('pagehide', () => stopPlayback(true));
+const YT = { f: null, t: 0, d: 0, playing: false };
+const ytCmd = (func, args = []) => YT.f?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
+const clock = n => { n = Math.max(0, Math.floor(n || 0)); const h = Math.floor(n / 3600), mm = Math.floor(n % 3600 / 60), ss = String(n % 60).padStart(2, '0'); return h ? `${h}:${String(mm).padStart(2, '0')}:${ss}` : `${mm}:${ss}`; };
+window.addEventListener('message', e => {
+  if (!YT.f || e.source !== YT.f.contentWindow || e.origin !== 'https://www.youtube-nocookie.com') return;
+  let d; try { d = JSON.parse(e.data); } catch { return; }
+  const i = d.info || {};
+  if (typeof i.currentTime === 'number') YT.t = i.currentTime;
+  if (typeof i.duration === 'number' && i.duration > 0) YT.d = i.duration;
+  if (typeof i.playerState === 'number') YT.playing = i.playerState === 1;
+  const w = document.querySelector('.vbox.yt'); if (!w) return;
+  w.querySelector('.vctl [data-a="ytplay"]').textContent = YT.playing ? '❚❚' : '▶';
+  const sk = w.querySelector('.ytseek'); if (document.activeElement !== sk) sk.value = YT.d ? Math.round(YT.t / YT.d * 1000) : 0;
+  w.querySelector('.yttime').textContent = clock(YT.t) + ' / ' + clock(YT.d);
+});
+document.addEventListener('input', e => { if (e.target.matches('.ytseek') && YT.d) { YT.t = e.target.value / 1000 * YT.d; ytCmd('seekTo', [YT.t, true]); } });
+document.addEventListener('change', e => { if (e.target.matches('.ytrate')) ytCmd('setPlaybackRate', [Number(e.target.value)]); });
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) document.querySelector('.vbox.vfull')?.classList.remove('vfull'); });
 async function openVideo(topic) {
   const x = t(), box = document.createElement('div');
   stopPlayback(true); document.querySelectorAll('.modal').forEach(m => m.remove());
@@ -141,11 +159,22 @@ async function openVideo(topic) {
   const r = await api('video', { topic, device_id: deviceId() });
   if (r.error) { if (r.error === 'device_not_allowed') bound = false; return fail(r.error, r.error === 'view_limit' || r.error === 'expired'); }
   const v = r.data, w = v.watermark || {};
-  const src = v.provider === 'youtube' ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.youtube_id)}?rel=0&modestbranding=1&playsinline=1`
+  // يوتيوب: من غير أزرار يوتيوب ولا لينكاته (طبقة شفافة فوقه)، وأزرارنا إحنا. ملء الشاشة بيكبّر الإطار كله فالعلامة المائية بتفضل ظاهرة
+  const yt = v.provider === 'youtube';
+  const src = yt ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.youtube_id)}?controls=0&disablekb=1&fs=0&iv_load_policy=3&rel=0&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`
     : `https://player.vdocipher.com/v2/?otp=${encodeURIComponent(v.otp)}&playbackInfo=${encodeURIComponent(v.playbackInfo)}`;
-  m.innerHTML = `<div class="vwrap"><iframe src="${esc(src)}" allow="encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin"></iframe>
-    ${v.provider === 'youtube' ? `<div class="wm" style="color:${esc(w.color || '#FF0000')};opacity:${Number(w.alpha) || 0.3}"><bdi>${esc(w.text || '')}</bdi></div>` : ''}</div>
+  m.innerHTML = `<div class="vbox${yt ? ' yt' : ''}"><div class="vwrap"><iframe src="${esc(src)}" allow="encrypted-media; fullscreen; picture-in-picture; autoplay" referrerpolicy="strict-origin"></iframe>
+    ${yt ? '<div class="vshield" data-a="ytplay"></div>' : ''}
+    <div class="wm" style="color:${esc(w.color || '#FF0000')};opacity:${Number(w.alpha) || 0.3}"><bdi>${esc(w.text || '')}</bdi></div></div>
+    <div class="vctl" dir="ltr">${yt ? `<button data-a="ytplay" aria-label="Play">▶</button><button data-a="ytskip" data-v="-10">−10</button><button data-a="ytskip" data-v="10">+10</button>
+      <input class="ytseek" type="range" min="0" max="1000" value="0" aria-label="Seek"><span class="yttime">0:00 / 0:00</span>
+      <select class="ytrate" aria-label="Speed">${[0.75, 1, 1.25, 1.5, 2].map(r => `<option value="${r}"${r === 1 ? ' selected' : ''}>${r}×</option>`).join('')}</select>` : '<span style="flex:1"></span>'}
+      <button data-a="vfull" aria-label="Full screen">⛶</button></div></div>
     <button data-a="vclose" style="margin-top:10px">${esc(x.close)}</button>`;
+  if (yt) {
+    YT.f = m.querySelector('iframe'); YT.t = 0; YT.d = 0; YT.playing = false;
+    YT.f.addEventListener('load', () => { const hi = () => YT.f?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*'); hi(); setTimeout(hi, 800); });
+  }
   PB.log = v.log_id;
   PB.timer = setInterval(async () => {
     if (!PB.log) return;
@@ -254,7 +283,14 @@ document.addEventListener('click', async e => {
   const a = b.dataset.a, v = b.dataset.v;
   if (a === 'page') { S.page = v; S.ticket = null; S.newT = false; render(); }
   if (a === 'watch') openVideo(v);
-  if (a === 'vclose') { stopPlayback(true); b.closest('.modal')?.remove(); }
+  if (a === 'vclose') { stopPlayback(true); YT.f = null; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); b.closest('.modal')?.remove(); }
+  if (a === 'ytplay') ytCmd(YT.playing ? 'pauseVideo' : 'playVideo');
+  if (a === 'ytskip') ytCmd('seekTo', [Math.max(0, YT.t + Number(v)), true]);
+  if (a === 'vfull') {
+    const box = b.closest('.vbox'), on = !box.classList.contains('vfull');
+    box.classList.toggle('vfull', on);
+    if (on) box.requestFullscreen?.().catch(() => {}); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
   if (a === 'reopen') {
     b.disabled = true;
     const r = await api('reopen', { topic: v });
