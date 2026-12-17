@@ -84,14 +84,13 @@ const ltrNum = s => String(s || '').replace(/\+?\d[\d ]{5,}/g, m => '\u2066' + m
 function stampWm(ctx, W, H, text, dpr) {
   if (!text) return;
   text = ltrNum(text);
+  // زي التطبيق: سطر فوق وسطر تحت في كل صفحة
   ctx.save();
-  ctx.fillStyle = 'rgba(200, 30, 30, 0.16)';
-  ctx.font = `600 ${Math.round(18 * dpr)}px system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif`;
+  ctx.font = `600 ${Math.round(13 * dpr)}px system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.translate(W / 2, H / 2); ctx.rotate(-Math.PI / 6);
-  const stepX = ctx.measureText(text).width + 80 * dpr, stepY = 120 * dpr, R = Math.hypot(W, H);
-  for (let y = -R, row = 0; y <= R; y += stepY, row++)
-    for (let x = -R + (row % 2) * stepX / 2; x <= R; x += stepX) ctx.fillText(text, x, y);
+  ctx.fillStyle = 'rgba(200, 30, 30, 0.6)';
+  const m = 14 * dpr;
+  ctx.fillText(text, W / 2, m); ctx.fillText(text, W / 2, H - m);
   ctx.restore();
 }
 
