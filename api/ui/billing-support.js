@@ -2,7 +2,7 @@
 // لحد ما دخول الطلبة ينتقل لـ Cloudflare: التذاكر نسخة من التطبيق الحالي، والرد هنا ما بيوصلش للطالب،
 // والتطبيق والموقع بيقروا الإعدادات من لوحة madareng.net. ده مكتوب على الشاشتين.
 SUBS.more.push(['support', 'الدعم'], ['settings', 'الإعدادات']);
-const SUP_CAT = { login: 'الدخول', payment: 'الدفع', subscription: 'الاشتراك', device: 'الجهاز', video: 'الفيديو', pdf: 'الملفات', exam: 'الاختبارات', account: 'الحساب', other: 'أخرى' };
+const SUP_CAT = { login: 'الدخول', payment: 'الدفع', subscription: 'الاشتراك', device: 'الجهاز', video: 'الفيديو', pdf: 'الملفات', exam: 'الاختبارات', account: 'الحساب', other: 'أخرى', technical: 'مشكلة تقنية', content: 'المحتوى' };
 const SUP_ST = { open: ['مفتوحة', 'pending'], in_progress: ['قيد المتابعة', ''], resolved: ['محلولة', 'approved'] };
 const supPill = s => `<span class="pill ${SUP_ST[s]?.[1] || ''}">${SUP_ST[s]?.[0] || esc(s)}</span>`;
 const dtAr = iso => { try { return new Date(iso).toLocaleString('ar-QA-u-nu-latn', { timeZone: 'Asia/Qatar', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }); } catch { return iso; } };

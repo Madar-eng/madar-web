@@ -11,6 +11,7 @@ Object.assign(T.en, {
   noTickets: 'No requests yet. Write to us if something is not working.', staff: 'Madar support', you: 'You', newReply: 'New reply',
   status: { open: 'Open', in_progress: 'In progress', resolved: 'Resolved' },
   cats: { login: 'Sign-in', subscription: 'Subscription', device: 'Device', video: 'Video', pdf: 'Files', exam: 'Quizzes', account: 'Account', other: 'Other' },
+  catsApp: { technical: 'Technical issue', content: 'Content' },
 });
 Object.assign(T.en.errors, { bad_subject: 'The subject should be 3 to 120 characters.', bad_body: 'Write a message (up to 3000 characters).', too_many_open: 'You have 3 open requests. Wait for a reply first.', too_many: 'Too many messages today. Try again tomorrow.', not_found: 'Not available.', video_unavailable: 'This video is not available yet.',
   device_limit: 'Your account has reached its device limit. Contact support to remove an old device.', device_not_allowed: 'This device is not registered. Reload the page and try again.',
@@ -31,6 +32,7 @@ Object.assign(T.ar, {
   noTickets: 'لا توجد طلبات بعد. راسلنا إذا واجهتك مشكلة.', staff: 'دعم مدار', you: 'أنت', newReply: 'رد جديد',
   status: { open: 'مفتوح', in_progress: 'قيد المتابعة', resolved: 'محلول' },
   cats: { login: 'تسجيل الدخول', subscription: 'الاشتراك', device: 'الجهاز', video: 'الفيديو', pdf: 'الملفات', exam: 'الاختبارات', account: 'الحساب', other: 'أخرى' },
+  catsApp: { technical: 'مشكلة تقنية', content: 'المحتوى' },
 });
 Object.assign(T.ar.errors, { bad_subject: 'يجب أن يكون العنوان بين 3 و120 حرفًا.', bad_body: 'يُرجى كتابة الرسالة (حتى 3000 حرف).', too_many_open: 'لديك ثلاثة طلبات مفتوحة. يُرجى انتظار الرد أولًا.', too_many: 'رسائل كثيرة اليوم. يُرجى المحاولة غدًا.', not_found: 'غير متاح.', video_unavailable: 'هذا الفيديو غير متاح بعد.',
   device_limit: 'بلغ حسابك الحد الأقصى من الأجهزة. يُرجى التواصل مع الدعم لإيقاف جهاز قديم.', device_not_allowed: 'هذا الجهاز غير مسجّل. يُرجى إعادة تحميل الصفحة والمحاولة مجددًا.',
@@ -190,7 +192,7 @@ function supportView() {
   if (S.ticket) {
     const { ticket: k, messages } = S.ticket;
     return `<button class="link" data-a="tback">← ${esc(x.back)}</button><div class="card"><h2><bdi>${esc(k.subject)}</bdi></h2>
-      <p class="muted">${esc(x.cats[k.category] || k.category)} · ${esc(x.status[k.status] || k.status)}</p>
+      <p class="muted">${esc(x.cats[k.category] || x.catsApp[k.category] || k.category)} · ${esc(x.status[k.status] || k.status)}</p>
       <div class="rows">${messages.map(m => `<div class="msg ${m.from_staff ? 'staff' : ''}"><div class="muted">${esc(m.from_staff ? x.staff : x.you)} · ${esc(dateText(m.created_at))}</div><div dir="auto" style="white-space:pre-wrap">${esc(m.body)}</div></div>`).join('')}</div>
       <form id="trf" style="margin-top:12px"><label for="rb">${esc(x.reply)}</label><textarea id="rb" rows="3" maxlength="3000" required dir="auto"></textarea>
       <div class="err" role="alert"></div><button class="pri">${esc(x.send)}</button></form></div>`;
@@ -206,7 +208,7 @@ function supportView() {
   if (!S.tickets.length) return h + `<div class="card empty">${esc(x.noTickets)}</div>`;
   return h + S.tickets.map(k => `<div class="card" style="cursor:pointer" data-a="topen" data-v="${esc(k.id)}"><div class="top" style="display:flex;justify-content:space-between;gap:8px">
     <b><bdi>${esc(k.subject)}</bdi></b><span class="muted">${esc(x.status[k.status] || k.status)}</span></div>
-    <div class="muted">${esc(x.cats[k.category] || k.category)} · ${esc(dateText(k.updated_at))}${k.unread ? ` · <span class="badge">${esc(x.newReply)}</span>` : ''}</div></div>`).join('');
+    <div class="muted">${esc(x.cats[k.category] || x.catsApp[k.category] || k.category)} · ${esc(dateText(k.updated_at))}${k.unread ? ` · <span class="badge">${esc(x.newReply)}</span>` : ''}</div></div>`).join('');
 }
 async function openTicket(id) {
   const r = await getJ('support/' + id);

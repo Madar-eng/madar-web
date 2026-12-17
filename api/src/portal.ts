@@ -11,7 +11,7 @@ import { numericOk } from './quiz.ts';
 const fail = (code: string): never => { throw new BillingError(code); };
 const isUuid = (s: unknown) => typeof s === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
 const j = (s: unknown) => { try { return s == null ? null : JSON.parse(String(s)); } catch { return null; } };
-export const SUPPORT_CATEGORIES = ['login', 'subscription', 'device', 'video', 'pdf', 'exam', 'account', 'other'];
+export const SUPPORT_CATEGORIES = ['login', 'subscription', 'device', 'video', 'pdf', 'exam', 'account', 'other', 'technical', 'content'];  // technical/content: أنواع التطبيق
 export const PUBLIC_SETTINGS = ['whatsapp_number', 'wm_color', 'wm_alpha', 'instructions_ar', 'instructions_en'];
 const OPEN_TICKETS = 3, DAILY_MESSAGES = 20;
 
