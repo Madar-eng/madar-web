@@ -6,8 +6,8 @@ import { type TxDb, migrate, call } from './rpc.ts';
 import { Billing, BillingError } from './billing.ts';
 import { verifyAccess } from './access.ts';
 import { StudentAuth } from './student.ts';
-import { Portal, publicSettings } from './portal.ts';
-import { AppCompat, COMPAT_OPS } from './appcompat.ts';
+import { Portal, publicSettings, runPortal } from './portal.ts';
+import { AppCompat, COMPAT_OPS, runCompat } from './appcompat.ts';
 import { Security } from './security.ts';
 import { learn, randomHex, sha256hex } from './learn.ts';
 
@@ -321,9 +321,7 @@ export class BillingDO extends DurableObject<Env> {
     const now = () => new Date().toISOString();
     try {
       return this.db.tx(() => {
-        const me = new StudentAuth(this.db, now).session(sessionHash);
-        if (!me) return { error: 'signed_out' };
-        return { data: (new Portal(this.db, now, me) as any)[op](...args) ?? null };
+        return runPortal(this.db, now, sessionHash, op, args);
       });
     } catch (e) {
       if (e instanceof BillingError) return { error: e.code };
@@ -337,9 +335,7 @@ export class BillingDO extends DurableObject<Env> {
     const now = () => new Date().toISOString();
     try {
       return this.db.tx(() => {
-        const me = new StudentAuth(this.db, now).session(sessionHash);
-        if (!me) return { error: 'signed_out' };
-        return { data: (new AppCompat(this.db, now, me) as any)[op](params ?? {}) ?? null };
+        return runCompat(this.db, now, sessionHash, op, params);
       });
     } catch (e) {
       if (e instanceof BillingError) return { error: e.code };

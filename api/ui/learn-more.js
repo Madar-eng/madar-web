@@ -58,6 +58,11 @@ home = function () {
     <button role="tab" aria-selected="${S.page === 'support'}" data-a="page" data-v="support">${esc(x.navSupport)}${unread ? ` <span class="badge">${num(unread)}</span>` : ''}</button></div>`;
   if (S.page === 'support') { if (!S.tickets) loadTickets(); return nav + supportView(); }
   if (!S.tickets) loadTickets();
+  // المتصفح جهاز: بيتسجّل أول ما الطالب يدخل، والمحتوى ما بيظهرش من غيره (الدعم شغال)
+  const who = S.me?.student?.email;
+  if (S.devFor !== who) { S.devFor = who; S.dev = null; bindDevice(); }
+  if (S.dev === null) return nav + `<div class="card muted">${esc(x.loading)}</div>`;
+  if (S.dev !== 'ok') return nav + `<div class="card"><p class="err" role="alert">${esc(errText(S.dev))}</p><button data-a="page" data-v="support">${esc(x.navSupport)}</button></div>`;
   return nav + homeBase();
 };
 
@@ -67,9 +72,10 @@ course = function (c) {
   const x = t();
   let h = courseBase(c);
   const d = S.cc[c.id];
-  if (d === undefined) { S.cc[c.id] = null; getJ('courses/' + c.id).then(r => { S.cc[c.id] = r.data || { missing: true, frozen: r.error === 'account_frozen' }; render(); }); }
+  if (d === undefined) { S.cc[c.id] = null; getJ('courses/' + c.id).then(r => { S.cc[c.id] = r.data || { missing: true, frozen: r.error === 'account_frozen', err: r.error }; render(); }); }
   if (!d) return h + `<div class="card muted">${esc(x.loading)}</div>`;
-  if (d.missing) return d.frozen ? h + `<div class="card muted">${esc(errText('account_frozen'))}</div>` : h;
+  if (d.missing) return d.frozen ? h + `<div class="card muted">${esc(errText('account_frozen'))}</div>`
+    : /^device_/.test(d.err || '') ? h + `<div class="card"><p class="err" role="alert">${esc(errText(d.err))}</p></div>` : h;
   // كويزات التطبيق
   if (d.quizzes.length) h += `<div class="card"><h2>${esc(x.quizzes)}</h2><div class="rows">${d.quizzes.map(z => `<div class="row"><div class="top" style="align-items:center">
       <span><bdi>${esc(z.title)}</bdi><div class="muted">${esc(x.questionsN(z.questions))}${z.time_limit_minutes ? ' · ' + esc(x.minutes(z.time_limit_minutes)) : ''}${z.attempts ? ' · ' + esc(x.bestOf(pctText(z.best_percent), z.attempts)) : ''}</div></span>
@@ -97,6 +103,11 @@ function deviceId() {
 const devName = () => { const u = navigator.userAgent; const b = /Edg\//.test(u) ? 'Edge' : /Chrome\//.test(u) ? 'Chrome' : /Firefox\//.test(u) ? 'Firefox' : /Safari\//.test(u) ? 'Safari' : 'Browser';
   const o = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Mac OS X/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : ''; return (b + (o ? ' · ' + o : '')).slice(0, 80); };
 let bound = false;
+async function bindDevice() {
+  const b = await api('device', { device_id: deviceId(), name: devName() });
+  S.dev = b.error || 'ok'; bound = !b.error; S.cc = {};
+  if (S.view === 'home') render();
+}
 // جلسة التشغيل: نبض كل 30 ثانية، ولو السيرفر قال وقف (جهاز اتوقف، تجميد، جهاز تاني) الفيديو بيتشال
 const PB = { log: null, timer: null };
 function stopPlayback(send) {

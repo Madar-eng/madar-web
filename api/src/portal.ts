@@ -6,6 +6,7 @@
 import { BillingError, type Db } from './billing.ts';
 import { SETTING_DEFAULTS } from './appdata.ts';
 import { Security } from './security.ts';
+import { StudentAuth } from './student.ts';
 import { numericOk } from './quiz.ts';
 
 const fail = (code: string): never => { throw new BillingError(code); };
@@ -284,4 +285,25 @@ export class Portal {
     this.db.run(`update support_tickets set updated_at = ?, status = case when status = 'resolved' then 'open' else status end, resolved_at = case when status = 'resolved' then null else resolved_at end where id = ?`, now, t.id);
     return this.ticket_get(t.id);
   }
+}
+
+// ---------------------------------------------------------------- نداء من صفحة الطالب (الـ Worker والاختبارات بنفس الطريقة)
+// المحتوى بيفتح بس من جلسة مربوطة بجهاز مسجّل ومش موقوف (جهاز واحد لكل طالب افتراضيًا).
+// الدعم والحساب وتسجيل الجهاز نفسه من غيرها، عشان اللي وصل للحد يقدر يكلّم الدعم.
+export const DEVICE_GATED = ['course_get', 'course_ok', 'file_key', 'video', 'quiz_get', 'quiz_submit', 'self_mark', 'playback_heartbeat'];
+export function sessionGate(db: Db, nowIso: () => string, sessionHash: string): { me: string | null; device: string | null } {
+  const me = new StudentAuth(db, nowIso).session(sessionHash);
+  return { me, device: me ? new Security(db, nowIso).sessionDevice(me, sessionHash) : null };
+}
+export function runPortal(db: Db, nowIso: () => string, sessionHash: string, op: string, args: unknown[]) {
+  const g = sessionGate(db, nowIso, sessionHash);
+  if (!g.me) return { error: 'signed_out' };
+  if (DEVICE_GATED.includes(op)) {
+    if (!g.device) return { error: 'device_not_allowed' };
+    // الفيديو من نفس الجهاز اللي الجلسة مربوطة بيه
+    if (op === 'video' && (args[1] as any)?.device_id !== g.device) return { error: 'device_not_allowed' };
+  }
+  const data = (new Portal(db, nowIso, g.me) as any)[op](...args) ?? null;
+  if (op === 'device_bind' && data?.status === 'ok') new Security(db, nowIso).linkSession(sessionHash, (args[0] as any).device_id);
+  return { data };
 }

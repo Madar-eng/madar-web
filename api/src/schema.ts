@@ -469,6 +469,12 @@ create table if not exists student_devices (
   revoked_at text,
   unique (student_id, device_id)
 );
+-- كل جلسة دخول مربوطة بالجهاز اللي اتسجّل منها (التطبيق أو المتصفح). المحتوى ما بيفتحش من غيره.
+create table if not exists session_devices (
+  token_hash text primary key,
+  device_id text not null,
+  bound_at text not null
+);
 create table if not exists student_events (
   id text primary key,
   student_id text not null references students(id),

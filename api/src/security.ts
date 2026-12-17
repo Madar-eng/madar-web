@@ -13,7 +13,7 @@ const okDevice = (s: unknown) => typeof s === 'string' && /^[A-Za-z0-9._:-]{8,12
 const cut = (s: unknown, n: number) => { const t = String(s ?? '').trim(); return t ? t.slice(0, n) : null; };
 
 export const POLICY_DEFAULTS: Record<string, string> = {
-  max_devices: '2', concurrent_sessions: '1', concurrent_action: 'deny', lesson_expiry_days: '0', max_playback_sessions: '0',
+  max_devices: '1', concurrent_sessions: '1', concurrent_action: 'deny', lesson_expiry_days: '0', max_playback_sessions: '0',
   reopen_extra_sessions: '3', jailbreak_policy: 'restrict', screen_capture_action: 'stop_video', critical_app_version: '1.0.0',
 };
 const POLICY_CHECK: Record<string, (v: string) => boolean> = {
@@ -69,7 +69,7 @@ export class Security {
   bind(student: string, a: { device_id: string; name?: string; app_version?: string; os_version?: string }) {
     if (!okDevice(a?.device_id)) fail('bad_device');
     const now = this.nowIso();
-    const max = Number(this.one('select max_devices from student_limits where student_id = ?', student)?.max_devices) || this.policyInt('max_devices') || 2;
+    const max = Number(this.one('select max_devices from student_limits where student_id = ?', student)?.max_devices) || this.policyInt('max_devices') || 1;
     const d = this.one('select * from student_devices where student_id = ? and device_id = ?', student, a.device_id);
     const name = cut(a.name, 80), app = cut(a.app_version, 20), os = cut(a.os_version, 40);
     if (d && !d.revoked_at) {
@@ -89,6 +89,15 @@ export class Security {
     this.event(student, 'device_limit', { name }, a.device_id);
     this.risk(student, 'device_limit_hit', 15, { name });
     return { status: 'device_limit', max };
+  }
+  // الجلسة ← الجهاز: بعد bind ناجح، وبعدها المحتوى بيتفحص بيها (الجهاز لسه مش موقوف)
+  linkSession(sessionHash: string, deviceId: string) {
+    this.db.run('insert into session_devices (token_hash, device_id, bound_at) values (?, ?, ?) on conflict (token_hash) do update set device_id = excluded.device_id, bound_at = excluded.bound_at',
+      sessionHash, deviceId, this.nowIso());
+  }
+  sessionDevice(student: string, sessionHash: string): string | null {
+    return (this.one(`select s.device_id from session_devices s join student_devices d on d.device_id = s.device_id and d.student_id = ?
+      where s.token_hash = ? and d.revoked_at is null`, student, sessionHash)?.device_id as string) ?? null;
   }
   deviceState(student: string, a: { device_id: string; state: string; reason?: string }) {
     if (!okDevice(a?.device_id)) fail('bad_device');
@@ -192,7 +201,7 @@ export class Security {
     const s = a.p_student, score = this.riskScore(s);
     return {
       max_devices: this.one('select max_devices from student_limits where student_id = ?', s)?.max_devices ?? null,
-      default_max_devices: this.policyInt('max_devices') || 2,
+      default_max_devices: this.policyInt('max_devices') || 1,
       devices: this.db.all('select id, name, role, app_version, os_version, state, state_reason, bound_at, last_seen_at, revoked_at from student_devices where student_id = ? order by revoked_at is not null, bound_at', s),
       freezes: this.db.all(`select f.id, f.course_id, c.code course_code, f.starts_at, f.ends_at, f.reason, f.created_at from student_freezes f
         left join courses c on c.id = f.course_id where f.student_id = ? order by f.starts_at desc limit 20`, s),

@@ -3,7 +3,8 @@
 // المرجع: backend/001 و008 و011 و013 (get_home، get_course_outline، start_quiz، _finalize_attempt، answer_review، ...).
 // قرار أحمد 16 ديسمبر: «كل التعديلات القديمة المفروض تفضل تنزل موجودة».
 import { BillingError } from './billing.ts';
-import { Portal, SUPPORT_CATEGORIES } from './portal.ts';
+import { Portal, SUPPORT_CATEGORIES, sessionGate } from './portal.ts';
+import type { Db } from './billing.ts';
 
 const fail = (code: string): never => { throw new BillingError(code); };
 const isUuid = (s: unknown) => typeof s === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
@@ -461,4 +462,15 @@ export class AppCompat extends Portal {
   t_faq() { return []; }
   t_announcements() { return []; }
   t_meetings() { return []; }
+}
+
+// نداء من التطبيق: نفس شرط الجهاز (إلا الدعم والحساب والشروط)
+export const COMPAT_FREE = ['get_app_config', 'needs_terms', 'accept_terms', 'my_active_freezes', 'open_ticket', 'reply_ticket', 'mark_ticket_seen',
+  'update_my_phone', 'phone_available', 't_profile', 't_tickets', 't_ticket', 't_messages', 't_faq', 't_announcements', 't_meetings', 'get_watermark_info'];
+export function runCompat(db: Db, nowIso: () => string, sessionHash: string, op: string, params: unknown) {
+  if (!COMPAT_OPS.includes(op)) return { error: 'not_found' };
+  const g = sessionGate(db, nowIso, sessionHash);
+  if (!g.me) return { error: 'signed_out' };
+  if (!COMPAT_FREE.includes(op) && !g.device) return { error: 'device_not_allowed' };
+  return { data: (new AppCompat(db, nowIso, g.me) as any)[op](params ?? {}) ?? null };
 }

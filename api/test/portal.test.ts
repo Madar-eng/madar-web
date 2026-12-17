@@ -2,9 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness } from './nodedb.ts';
+
 import { StudentAuth } from '../src/student.ts';
-import { Portal, publicSettings } from '../src/portal.ts';
-import { AppCompat, COMPAT_OPS } from '../src/appcompat.ts';
+import { publicSettings, runPortal } from '../src/portal.ts';
+import { runCompat } from '../src/appcompat.ts';
 import { BillingError } from '../src/billing.ts';
 import { learn, sha256hex, randomHex } from '../src/learn.ts';
 
@@ -20,12 +21,11 @@ function setup() {
     BILLING: { idFromName: () => 0, get: () => ({
       auth: async (op: string, ...a: unknown[]) => wrap(() => (new StudentAuth(h.db, now) as any)[op](...a)),
       portal: async (sh: string, op: string, ...a: unknown[]) => {
-        try { return h.db.tx(() => { const me = new StudentAuth(h.db, now).session(sh); if (!me) return { error: 'signed_out' }; return { data: (new Portal(h.db, now, me) as any)[op](...a) ?? null }; }); }
+        try { return h.db.tx(() => runPortal(h.db, now, sh, op, a)); }
         catch (e) { if (e instanceof BillingError) return { error: e.code }; throw e; }
       },
       compat: async (sh: string, op: string, p: unknown) => {
-        if (!COMPAT_OPS.includes(op)) return { error: 'not_found' };
-        try { return h.db.tx(() => { const me = new StudentAuth(h.db, now).session(sh); if (!me) return { error: 'signed_out' }; return { data: (new AppCompat(h.db, now, me) as any)[op](p ?? {}) ?? null }; }); }
+        try { return h.db.tx(() => runCompat(h.db, now, sh, op, p)); }
         catch (e) { if (e instanceof BillingError) return { error: e.code }; throw e; }
       },
       publicSettings: async () => publicSettings(h.db),
@@ -44,10 +44,12 @@ function setup() {
     const ct = r.headers.get('content-type') ?? '';
     return { status: r.status, body: ct.includes('json') ? await r.json() as any : await r.text(), headers: r.headers };
   };
-  const signIn = async (who: string, student: string, email: string) => {
+  // dev: الجهاز اللي الجلسة بتتسجّل منه (المحتوى ما بيفتحش من غيره). null = من غير جهاز.
+  const signIn = async (who: string, student: string, email: string, dev: string | null = `dev-${who}-0001`) => {
     const tok = randomHex(32);
     h.rpc('student_login_invite', { p_student: student, p_email: email, p_setup_hash: await sha256hex(tok) });
     assert.equal((await req(who, '/api/setup', { token: tok, password: 'password 123' })).status, 200);
+    if (dev) assert.equal((await req(who, '/api/device', { device_id: dev, name: dev })).status, 200);
   };
   return { ...h, r2, req, signIn };
 }
@@ -79,7 +81,7 @@ function world(t: ReturnType<typeof setup>) {
 
 test('المحتوى والملفات والفيديو بالصلاحيات', async () => {
   const t = setup(), w = world(t);
-  await t.signIn('s1', U(1), 's1@example.com');
+  await t.signIn('s1', U(1), 's1@example.com', 'web-aaaaaaaa1111');
   let r = await t.req('s1', '/api/courses');
   assert.deepEqual(r.body.data.map((c: any) => c.code), ['AECH 2142'], 'مواد مجموعاته بس');
   assert.equal(r.body.data[0].topics, 1);
@@ -192,17 +194,24 @@ test('إعدادات التطبيق وتوكن التطبيق', async () => {
 
 test('الأجهزة: جهازين بس، وإيقاف جهاز من اللوحة، ونقاط الخطورة', async () => {
   const t = setup(); world(t);
-  await t.signIn('s1', U(1), 's1@example.com');
+  await t.signIn('s1', U(1), 's1@example.com', null);
   const dev = (id: string, extra: any = {}) => t.req('s1', '/api/device', { device_id: id, name: id, app_version: '1.0.0', ...extra });
+  // من غير جهاز: الدعم شغال، والمحتوى لأ
+  assert.equal((await t.req('s1', '/api/support')).status, 200);
+  assert.equal((await t.req('s1', '/api/courses/' + U(9))).body.error, 'device_not_allowed');
   assert.equal((await dev('phone-11111111')).body.data.role, 'primary');
   assert.equal((await dev('phone-11111111')).status, 200, 'نفس الجهاز تاني = عادي');
+  // الافتراضي جهاز واحد
+  let r0 = await dev('ipad-22222222');
+  assert.equal(r0.status, 403); assert.equal(r0.body.error, 'device_limit'); assert.equal(r0.body.max, 1);
+  t.rpc('security_policies_save', { p_values: { max_devices: '2' } });
   assert.equal((await dev('ipad-22222222')).body.data.role, 'backup');
   let r = await dev('other-33333333');
   assert.equal(r.status, 403); assert.equal(r.body.error, 'device_limit');
   assert.equal((await dev('bad id')).body.error, 'bad_device');
   let v = t.rpc('security_student', { p_student: U(1) }) as any;
   assert.equal(v.devices.length, 2);
-  assert.equal(v.risk.score, 25, 'device_change 10 + device_limit_hit 15');
+  assert.equal(v.risk.score, 25, 'device_change 10 + device_limit_hit 15 (مرة لكل نوع)');
   assert.equal(v.risk.level, 'normal');
   // الأدمن يوقف جهاز = مكان فاضي
   t.rpc('device_revoke', { p_device: v.devices[1].id });
@@ -217,9 +226,13 @@ test('الأجهزة: جهازين بس، وإيقاف جهاز من اللوح�
 
 test('التشغيل: جلسة واحدة في نفس الوقت، والنبض، والجهاز المقيّد، والتحديث الإجباري', async () => {
   const t = setup(), w = world(t);
-  await t.signIn('s1', U(1), 's1@example.com');
-  for (const d of ['phone-11111111', 'ipad-22222222']) await t.req('s1', '/api/device', { device_id: d, app_version: '1.0.0' });
-  const play = (d: string, extra: any = {}) => t.req('s1', '/api/video', { topic: w.pub, device_id: d, ...extra });
+  t.rpc('security_policies_save', { p_values: { max_devices: '2' } });
+  await t.signIn('s1', U(1), 's1@example.com', 'phone-11111111');
+  // جلسة تانية لنفس الطالب من الآيباد
+  assert.equal((await t.req('s1i', '/api/login', { email: 's1@example.com', password: 'password 123' })).status, 200);
+  await t.req('s1i', '/api/device', { device_id: 'ipad-22222222', app_version: '1.0.0' });
+  const play = (d: string, extra: any = {}) => t.req(d.startsWith('ipad') ? 's1i' : 's1', '/api/video', { topic: w.pub, device_id: d, ...extra });
+  assert.equal((await t.req('s1', '/api/video', { topic: w.pub, device_id: 'ipad-22222222' })).body.error, 'device_not_allowed', 'جهاز غير جهاز الجلسة');
   const a = (await play('phone-11111111')).body.data;
   assert.ok(a.log_id);
   let r = await play('ipad-22222222');
@@ -255,7 +268,7 @@ test('التشغيل: جلسة واحدة في نفس الوقت، والنبض�
 
 test('التجميد وحد المشاهدات وطلب إعادة الفتح', async () => {
   const t = setup(), w = world(t);
-  await t.signIn('s1', U(1), 's1@example.com');
+  await t.signIn('s1', U(1), 's1@example.com', 'phone-11111111');
   await t.req('s1', '/api/device', { device_id: 'phone-11111111' });
   const play = () => t.req('s1', '/api/video', { topic: w.pub, device_id: 'phone-11111111' });
   const x = (await play()).body.data;
@@ -304,6 +317,9 @@ test('التطبيق بشاشاته القديمة على Cloudflare: الرئي
   const set = await t.req('app', '/api/setup', { token: tok, password: 'password 123' }, H);
   const A = { ...H, authorization: `Bearer ${set.body.data.token}` };
   const call = async (name: string, p: any = {}) => { const r = await t.req('app', `/api/app/${name}`, p, A); return r.status === 200 ? r.body.data : { __error: r.body.error, status: r.status }; };
+  assert.equal((await call('get_home')).__error, 'device_not_allowed', 'من غير جهاز');
+  assert.ok(Array.isArray(await call('t_tickets')), 'الدعم من غير جهاز');
+  assert.equal((await t.req('app', '/api/device', { device_id: 'app-phone-0001', name: 'Phone' }, A)).status, 200);
   assert.equal((await t.req('s1', '/api/app/get_home', {})).status, 401, 'من غير توكن');
   assert.equal((await call('drop_tables')).status, 404, 'دالة مش معروفة');
 
@@ -418,6 +434,7 @@ test('الرقمي بفرق مسموح (5٪ افتراضي، وفرق السؤا
   const H = { 'x-madar-client': 'app' };
   const A = { ...H, authorization: `Bearer ${(await t.req('app', '/api/setup', { token: tok, password: 'password 123' }, H)).body.data.token}` };
   const call = async (name: string, p: any = {}) => { const x = await t.req('app', `/api/app/${name}`, p, A); return x.status === 200 ? x.body.data : { __error: x.body.error }; };
+  await t.req('app', '/api/device', { device_id: 'app-u2-0001' }, A);
   const st = await call('start_quiz', { p_quiz: z });
   const aq = (txt: string) => st.questions.find((x: any) => x.question_text === txt);
   assert.equal(aq('g?').type, 'numeric'); assert.equal(aq('Define viscosity').type, 'essay');
