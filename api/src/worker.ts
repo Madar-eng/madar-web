@@ -134,8 +134,13 @@ export default {
       const stub = env.BILLING.get(env.BILLING.idFromName('billing'));
       const key = `content/${course}/${crypto.randomUUID()}.pdf`;
       await env.FILES.put(key, req.body, { httpMetadata: { contentType: 'application/pdf' } });
-      const out: any = await stub.rpc(email, 'content_file_add', { p_course: course, p_chapter: q('chapter'), p_topic: q('topic'), p_title: q('title') ?? '', p_key: key, p_size: len });
+      // file=<معرّف ثابت من ملف المحتوى>: بيستبدل الملف القديم في مكانه (نفس المعرّف عند الطالب)، والقديم بيتمسح من R2
+      const ext = q('file');
+      const out: any = ext
+        ? await stub.rpc(email, 'content_file_put', { p_course: course, p_file: ext, p_key: key, p_size: len })
+        : await stub.rpc(email, 'content_file_add', { p_course: course, p_chapter: q('chapter'), p_topic: q('topic'), p_title: q('title') ?? '', p_key: key, p_size: len });
       if (out.error) await env.FILES.delete(key);
+      else if (out.data?.old_key) await env.FILES.delete(out.data.old_key);
       return json(out, out.error ? 400 : 200);
     }
     // بنك الأسئلة من الماك (qbank.py export): الصور على R2 تحت qbank/<المادة>/<sha256>، وبعدين الأسئلة في القاعدة

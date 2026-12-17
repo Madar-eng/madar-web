@@ -435,3 +435,32 @@ test('الرقمي بفرق مسموح (5٪ افتراضي، وفرق السؤا
   assert.equal(await call('question_image_key', { question: pick.id, which: 'explain' }), img('b'));
   assert.equal(await call('question_image_key', { question: pick.id, which: 'opt0' }), img('a'));
 });
+
+test('ملف المحتوى بمعرّفات ثابتة: إعادة الرفع بتحدّث من غير تكرار، والـ PDF بيتستبدل في مكانه بنفس المعرّف', async () => {
+  const t = setup(), w = world(t);
+  const doc = (over: any = {}) => ({ format: 'madar-content', version: 1, course: 'aech-2142', chapters: [
+    { id: 'ch01', title: 'Fluid Properties', files: [{ id: 'ch01-summary', title: 'Chapter 1 summary' }], topics: [
+      { id: 'ch01-t01', title: 'Density', video: 'dQw4w9WgXcQ', duration_minutes: 12, files: [{ id: 'ch01-t01-notes', title: 'Density notes' }] },
+      { id: 'ch01-t02', title: 'Viscosity', ...over } ] } ] });
+  let r: any = t.rpc('content_sync', { p_doc: doc() });
+  assert.deepEqual([r.chapters_added, r.topics_added, r.files_declared, r.files_missing.length], [1, 2, 2, 2]);
+  assert.equal(r.not_in_file, 2, 'مواضيع اللوحة القديمة (Published وDraft) فضلت زي ما هي');
+  assert.equal(t.fails('content_sync', { p_doc: { ...doc(), chapters: [{ id: 'a b', title: 'x', topics: [] }] } }, 'bad_id'), true);
+  assert.equal(t.fails('content_sync', { p_doc: { ...doc(), course: 'XXXX 1' } }, 'course_not_found'), true);
+  assert.equal(t.fails('content_file_put', { p_course: w.aech, p_file: 'nope', p_key: `content/${w.aech}/${crypto.randomUUID()}.pdf`, p_size: 1 }, 'file_not_declared'), true);
+  const k1 = `content/${w.aech}/${crypto.randomUUID()}.pdf`, k2 = `content/${w.aech}/${crypto.randomUUID()}.pdf`;
+  const p1: any = t.rpc('content_file_put', { p_course: w.aech, p_file: 'ch01-t01-notes', p_key: k1, p_size: 100 });
+  assert.equal(p1.replaced, false);
+  // الطالب فتح الموضوع وكتب ملاحظة على الملف، وبعدين المصدر عدّل وأعاد الرفع
+  const before = t.db.all('select * from topics where title = ?', 'Density')[0];
+  r = t.rpc('content_sync', { p_doc: doc({ title: 'Viscosity & Shear', video: null }) });
+  assert.deepEqual([r.chapters_added, r.chapters_updated, r.topics_added, r.topics_updated, r.files_missing], [0, 1, 0, 2, ['ch01-summary']]);
+  const after = t.db.all('select * from topics where id = ?', before.id)[0];
+  assert.equal(after.video_id, 'dQw4w9WgXcQ', 'الفيديو فضل'); assert.equal(after.duration_seconds, 720);
+  assert.equal(t.db.all("select count(*) n from topics where title like 'Viscosity%' and deleted_at is null")[0].n, 1);
+  const p2: any = t.rpc('content_file_put', { p_course: w.aech, p_file: 'ch01-t01-notes', p_key: k2, p_size: 200 });
+  assert.deepEqual([p2.id, p2.replaced, p2.old_key], [p1.id, true, k1], 'نفس المعرّف، والقديم يتمسح من R2');
+  const f = t.db.all('select * from content_files where id = ?', p1.id)[0];
+  assert.deepEqual([f.r2_key, f.size, f.topic_id, f.title], [k2, 200, before.id, 'Density notes']);
+  assert.equal(t.db.all('select count(*) n from content_files where topic_id = ? and deleted_at is null', before.id)[0].n, 1);
+});

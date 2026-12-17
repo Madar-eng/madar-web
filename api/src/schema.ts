@@ -434,6 +434,16 @@ create table if not exists import_map (
   local_id text not null,
   primary key (source, kind, ext_id)
 );
+-- ملفات PDF اللي ملف المحتوى (madar-content) أعلن عنها بمعرّف ثابت، ومكانها، قبل ما تترفع. أول رفع بيعمل الملف، وأي رفع بعده بنفس المعرّف بيستبدله في مكانه.
+create table if not exists content_slots (
+  course_id text not null references courses(id),
+  ext_id text not null,
+  chapter_id text,
+  topic_id text,
+  title text not null,
+  sort integer not null default 0,
+  primary key (course_id, ext_id)
+);
 -- الأجهزة والأمان (المرحلة 3): نفس قواعد Supabase (001_platform_core.sql)
 create table if not exists security_policies (
   key text primary key,

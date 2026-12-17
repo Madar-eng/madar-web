@@ -62,6 +62,8 @@ const WRITE: Record<string, (b: Billing, a: any) => unknown> = {
   topic_delete: (b, a) => C(b).topic_delete(a),
   content_reorder: (b, a) => C(b).content_reorder(a),
   content_file_add: (b, a) => C(b).content_file_add(a),
+  content_sync: (b, a) => C(b).content_sync(a),
+  content_file_put: (b, a) => C(b).content_file_put(a),
   content_file_update: (b, a) => C(b).content_file_update(a),
   group_set_course: (b, a) => C(b).group_set_course(a),
   qbank_import: (b, a) => Q(b).qbank_import(a),

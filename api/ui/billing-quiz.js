@@ -218,9 +218,55 @@ document.addEventListener('change', async e => {
     if (!S.ccur) cListLoad();
   } catch (x) { say(`<span style="color:var(--bad)">${esc(x.message)}</span>`); }
 });
+// ملف المحتوى بمعرّفات ثابتة (madar-content): الملف وملفات PDF مع بعض. اسم الـ PDF = معرّفه في الملف (ch01-t01-notes.pdf)
+function contentSyncModal() {
+  openModal(`<h3 style="margin-top:0">رفع المحتوى بمعرّفات ثابتة</h3>
+   <div class="mut">اختر ملف المحتوى <bdi dir="ltr">content.json</bdi> ومعه ملفات PDF في المرة نفسها. اسم كل ملف PDF هو معرّفه في ملف المحتوى.
+    إعادة الرفع تحدّث الفصول والمواضيع ولا تكررها، وملف PDF الذي له المعرّف نفسه يحل محل القديم في مكانه، فيبقى تقدّم الطلاب وملاحظاتهم.</div>
+   <label class="cpick"><input type="file" id="cs_in" accept="application/json,.json,application/pdf,.pdf" multiple hidden>اختر الملفات</label>
+   <div id="cs_out" class="mut"></div><div class="acts"><button class="btn ghost" data-a="close">إغلاق</button></div>`);
+}
+document.addEventListener('change', async e => {
+  if (e.target.id !== 'cs_in') return;
+  const files = [...e.target.files]; e.target.value = '';
+  const out = $('#cs_out'), say = h => { out.innerHTML = h; };
+  try {
+    const jsons = files.filter(f => /\.json$/i.test(f.name));
+    if (jsons.length !== 1) throw new Error('اختر ملف محتوى واحدًا بصيغة JSON مع ملفات PDF.');
+    const doc = JSON.parse(await jsons[0].text());
+    if (doc.format !== 'madar-content') throw new Error('هذا ليس ملف محتوى بمعرّفات ثابتة.');
+    say('جارٍ تحديث الفصول والمواضيع…');
+    const r = await cRpc('content_sync', { p_doc: doc });
+    const pdfs = files.filter(f => /\.pdf$/i.test(f.name));
+    const declared = new Set(doc.chapters.flatMap(h => [...(h.files || []), ...(h.topics || []).flatMap(t => t.files || [])]).map(f => f.id));
+    const unknown = pdfs.filter(f => !declared.has(f.name.replace(/\.pdf$/i, '')));
+    let added = 0, replaced = 0, bad = [];
+    const todo = pdfs.filter(f => declared.has(f.name.replace(/\.pdf$/i, '')));
+    for (const [i, f] of todo.entries()) {
+      say(`جارٍ رفع ملفات PDF: ${i + 1} من ${todo.length}`);
+      if (f.size > 95 * 1024 * 1024) { bad.push(f.name); continue; }
+      const q = new URLSearchParams({ course: r.course_id, file: f.name.replace(/\.pdf$/i, '') });
+      const x = await fetch('/api/content-files?' + q, { method: 'POST', headers: { 'content-type': 'application/pdf' }, body: f }).catch(() => null);
+      const y = x ? await x.json().catch(() => ({})) : {};
+      if (!x?.ok || y.error) bad.push(f.name); else y.data.replaced ? replaced++ : added++;
+    }
+    const uploaded = new Set(todo.map(f => f.name.replace(/\.pdf$/i, '')));
+    const still = r.files_missing.filter(id => !uploaded.has(id));
+    const line = (n, a) => n ? `<div>${a}</div>` : '';
+    say(`<b style="color:var(--ink)">تم التحديث: <bdi dir="ltr">${esc(r.course_code)}</bdi></b>
+      ${line(r.chapters_added + r.chapters_updated, `الفصول: ${[r.chapters_added && arCount(r.chapters_added, 'فصل جديد', 'فصلان جديدان', 'فصول جديدة', 'فصلًا جديدًا'), r.chapters_updated && 'حُدّث ' + arCount(r.chapters_updated, 'فصل', 'فصلان', 'فصول', 'فصلًا')].filter(Boolean).join('، و')}`)}
+      ${line(r.topics_added + r.topics_updated, `المواضيع: ${[r.topics_added && arCount(r.topics_added, 'موضوع جديد', 'موضوعان جديدان', 'مواضيع جديدة', 'موضوعًا جديدًا'), r.topics_updated && 'حُدّث ' + arCount(r.topics_updated, 'موضوع', 'موضوعان', 'مواضيع', 'موضوعًا')].filter(Boolean).join('، و')}`)}
+      ${line(added + replaced, `ملفات PDF: ${[added && 'أُضيف ' + added, replaced && 'استُبدل ' + replaced].filter(Boolean).join('، و')}`)}
+      ${line(bad.length, `<span style="color:var(--bad)">تعذّر رفع: <bdi dir="ltr">${esc(bad.join('، '))}</bdi></span>`)}
+      ${line(unknown.length, `ملفات غير مذكورة في ملف المحتوى ولم تُرفع: <bdi dir="ltr">${esc(unknown.map(f => f.name).join('، '))}</bdi>`)}
+      ${line(still.length, `ملفات مذكورة ولم تُرفع بعد: <bdi dir="ltr">${esc(still.join('، '))}</bdi>`)}
+      ${line(r.not_in_file, `${arCount(r.not_in_file, 'موضوع', 'موضوعان', 'مواضيع', 'موضوعًا')} في المادة غير مذكورة في الملف، وبقيت كما هي.`)}`);
+    S.cList = null; S.ccur = null; cListLoad();
+  } catch (x) { say(`<span style="color:var(--bad)">${esc(x.message)}</span>`); }
+});
 const accContentQ = accContent;
 accContent = function () {
-  return accContentQ() + (S.ccur ? '' : `<div class="acts" style="margin:4px 2px"><button class="btn ghost sm" data-a="appimport">نسخ محتوى التطبيق الحالي</button></div>`);
+  return accContentQ() + (S.ccur ? '' : `<div class="acts" style="margin:4px 2px"><button class="btn ghost sm" data-a="appimport">نسخ محتوى التطبيق الحالي</button> <button class="btn ghost sm" data-a="contentsync">رفع المحتوى بمعرّفات ثابتة</button></div>`);
 };
 
 // ---------------------------------------------------------------- صفحة الطالب: الكويزات متقسمة بالمادة
@@ -280,6 +326,7 @@ Object.assign(A, {
       toast(`حُفظت ${arCount(r.saved, 'نتيجة', 'نتيجتان', 'نتائج', 'نتيجة', true)}${r.cleared ? ` وحُذفت ${r.cleared}` : ''}.`); } catch (e) { toast(e.message); }
   },
   appimport: appImportModal,
+  contentsync: contentSyncModal,
 });
 Object.assign(LEDGER_ERR, { bad_question_type: 'كويز التطبيق للاختيار من متعدد والصح والخطأ فقط.', question_used: 'بعض الأسئلة استُخدمت مع هذه المجموعة في كويز آخر.',
   has_attempts: 'للكويز نتائج مسجلة.', bad_questions: 'اختر الأسئلة أولًا.', bad_points: 'الدرجة أكبر من درجة السؤال أو غير صحيحة.', not_paper: 'النتائج تُسجَّل هنا للكويز الورقي فقط.',

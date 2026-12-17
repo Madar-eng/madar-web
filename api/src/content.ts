@@ -197,6 +197,100 @@ export class Content {
       this.nextSort('content_files where course_id = ? and chapter_id is ? and topic_id is ? and deleted_at is null', c.id, chapter, topic), this.nowIso());
     return { id };
   }
+  // ---------------------------------------------------------------- ملف المحتوى بمعرّفات ثابتة (17 ديسمبر)
+  // {format:'madar-content', version:1, course:'AECH 2142', chapters:[{id, title, title_ar?, files?:[{id, title}],
+  //   topics:[{id, title, title_ar?, video?, duration_minutes?, published?, files?:[{id, title}]}]}]}
+  // المعرّف (id) ثابت عند المصدر: نفس المعرّف = نفس الفصل أو الموضوع أو الملف هنا، فإعادة الرفع بتحدّث ومش بتكرر،
+  // والطالب بيفضل محتفظ بتقدّمه وملاحظاته. اللي مش في الملف ما بيتمسحش (بيتعد في not_in_file بس).
+  private ext(course: string, kind: string, id: string) {
+    return this.one('select local_id from import_map where source = ? and kind = ? and ext_id = ?', 'content:' + course, kind, id)?.local_id as string | undefined;
+  }
+  private setExt(course: string, kind: string, id: string, local: string) {
+    this.db.run('insert or replace into import_map (source, kind, ext_id, local_id) values (?, ?, ?, ?)', 'content:' + course, kind, id, local);
+  }
+  content_sync(a: { p_doc: any }) {
+    const d = a?.p_doc;
+    if (d?.format !== 'madar-content' || d.version !== 1 || !Array.isArray(d.chapters)) fail('bad_import');
+    const n = String(d.course ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const c = n && this.db.all('select * from courses where deleted_at is null and code is not null').find(r => String(r.code).toUpperCase().replace(/[^A-Z0-9]/g, '') === n);
+    if (!c) fail('course_not_found');
+    const idOk = (x: unknown) => typeof x === 'string' && /^[A-Za-z0-9._-]{1,120}$/.test(x);
+    const seen = new Set<string>();
+    const uniq = (kind: string, x: unknown) => { if (!idOk(x) || seen.has(kind + ':' + x)) fail('bad_id'); seen.add(kind + ':' + x); return x as string; };
+    const out = { chapters_added: 0, chapters_updated: 0, topics_added: 0, topics_updated: 0, files_declared: 0, files_missing: [] as string[], not_in_file: 0 };
+    const now = this.nowIso(), kept = new Set<string>();
+    const slot = (f: any, chapter: string, topic: string | null, sort: number) => {
+      const id = uniq('file', f?.id);
+      const title = clean(f.title ?? id, 200)!;
+      this.db.run(`insert into content_slots (course_id, ext_id, chapter_id, topic_id, title, sort) values (?, ?, ?, ?, ?, ?)
+        on conflict (course_id, ext_id) do update set chapter_id = excluded.chapter_id, topic_id = excluded.topic_id, title = excluded.title, sort = excluded.sort`,
+        c.id, id, chapter, topic, title, sort);
+      out.files_declared++;
+      const fid = this.ext(c.id, 'file', id);
+      const row = fid && this.one('select id from content_files where id = ? and deleted_at is null', fid);
+      if (row) this.db.run('update content_files set chapter_id = ?, topic_id = ?, title = ?, sort = ? where id = ?', chapter, topic, title, sort, row.id);
+      else out.files_missing.push(id);
+    };
+    d.chapters.forEach((h: any, hi: number) => {
+      const hid = uniq('chapter', h?.id);
+      const title = clean(h.title, 200)!, title_ar = clean(h.title_ar, 200, 'bad_title', false);
+      let ch = this.ext(c.id, 'chapter', hid);
+      if (ch && !this.one('select 1 x from chapters where id = ? and deleted_at is null', ch)) ch = undefined;
+      if (ch) { this.db.run('update chapters set title = ?, title_ar = ?, sort = ? where id = ?', title, title_ar, hi, ch); out.chapters_updated++; }
+      else {
+        ch = crypto.randomUUID();
+        this.db.run('insert into chapters (id, course_id, title, title_ar, sort, created_at) values (?, ?, ?, ?, ?, ?)', ch, c.id, title, title_ar, hi, now);
+        this.setExt(c.id, 'chapter', hid, ch); out.chapters_added++;
+      }
+      (Array.isArray(h.files) ? h.files : []).forEach((f: any, i: number) => slot(f, ch!, null, i));
+      (Array.isArray(h.topics) ? h.topics : []).forEach((t: any, ti: number) => {
+        const tid = uniq('topic', t?.id);
+        let tp = this.ext(c.id, 'topic', tid);
+        const prev = tp ? this.one('select * from topics where id = ? and deleted_at is null', tp) : null;
+        if (!prev) tp = undefined;
+        // video: غايب = زي ما هو، null = من غير فيديو، نص = رابط يوتيوب أو معرّف VdoCipher (زي اللوحة)
+        const vid = t.video === undefined ? (prev ? { provider: prev.video_provider, id: prev.video_id } : { provider: null, id: null })
+          : t.video === null ? { provider: null, id: null } : parseVideo(t.video_provider || null, t.video);
+        const mins = Number(t.duration_minutes);
+        const dur = t.duration_minutes == null ? prev?.duration_seconds ?? null : Number.isFinite(mins) && mins >= 0 && mins <= 600 ? Math.round(mins * 60) : fail('bad_duration');
+        const pub = t.published === undefined ? (prev ? prev.published : 1) : bool(t.published);
+        const tt = clean(t.title, 200)!, ta = clean(t.title_ar, 200, 'bad_title', false);
+        if (prev) {
+          this.db.run(`update topics set chapter_id = ?, group_id = null, title = ?, title_ar = ?, video_provider = ?, video_id = ?, duration_seconds = ?, published = ?, sort = ? where id = ?`,
+            ch, tt, ta, vid.provider, vid.id, dur, pub, ti, tp);
+          out.topics_updated++;
+        } else {
+          tp = crypto.randomUUID();
+          this.db.run(`insert into topics (id, course_id, chapter_id, group_id, title, title_ar, video_provider, video_id, duration_seconds, free_preview, published, sort, created_at)
+            values (?, ?, ?, null, ?, ?, ?, ?, ?, 0, ?, ?, ?)`, tp, c.id, ch, tt, ta, vid.provider, vid.id, dur, pub, ti, now);
+          this.setExt(c.id, 'topic', tid, tp); out.topics_added++;
+        }
+        kept.add(tp!);
+        (Array.isArray(t.files) ? t.files : []).forEach((f: any, i: number) => slot(f, ch!, tp!, i));
+      });
+    });
+    out.not_in_file = this.db.all('select id from topics where course_id = ? and deleted_at is null and group_id is null', c.id).filter(r => !kept.has(r.id)).length;
+    return { course_id: c.id, course_code: c.code, ...out };
+  }
+  // رفع PDF لمعرّف ثابت: أول مرة بيتعمل في المكان اللي ملف المحتوى حدّده، وبعد كده بيستبدل الملف القديم في مكانه (نفس المعرّف عند الطالب)
+  content_file_put(a: { p_course: string; p_file: string; p_key: string; p_size: number }) {
+    const c = this.course(a.p_course);
+    if (typeof a.p_key !== 'string' || !new RegExp(`^content/${c.id}/[0-9a-f-]{36}\\.pdf$`).test(a.p_key)) fail('bad_file');
+    const s = this.one('select * from content_slots where course_id = ? and ext_id = ?', c.id, a.p_file);
+    if (!s) fail('file_not_declared');
+    const size = Math.max(0, Math.round(Number(a.p_size) || 0));
+    const fid = this.ext(c.id, 'file', s.ext_id);
+    const row = fid && this.one('select * from content_files where id = ? and deleted_at is null', fid);
+    if (row) {
+      this.db.run('update content_files set r2_key = ?, size = ?, title = ?, chapter_id = ?, topic_id = ? where id = ?', a.p_key, size, s.title, s.chapter_id, s.topic_id, row.id);
+      return { id: row.id, replaced: true, old_key: row.r2_key };
+    }
+    const id = crypto.randomUUID();
+    this.db.run('insert into content_files (id, course_id, chapter_id, topic_id, title, r2_key, size, sort, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      id, c.id, s.chapter_id, s.topic_id, s.title, a.p_key, size, s.sort, this.nowIso());
+    this.setExt(c.id, 'file', s.ext_id, id);
+    return { id, replaced: false, old_key: null };
+  }
   content_file_update(a: { p_id: string; p_title?: string; p_delete?: boolean }) {
     const f = isUuid(a.p_id) && this.one('select * from content_files where id = ? and deleted_at is null', a.p_id);
     if (!f) fail('not_found');
