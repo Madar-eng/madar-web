@@ -100,7 +100,8 @@ export class Portal {
     const f = isUuid(id) && this.one('select * from content_files where id = ? and deleted_at is null', id);
     if (!f || !this.myCourses().includes(f.course_id)) fail('not_found');
     if (f.topic_id && !this.topicOk(this.one('select * from topics where id = ?', f.topic_id))) fail('not_found');
-    return { key: f.r2_key as string, title: f.title as string };
+    const s = this.one('select full_name, phone from students where id = ?', this.me);
+    return { key: f.r2_key as string, title: f.title as string, wm: [s.full_name, s.phone].filter(Boolean).join(' • ') };
   }
   // الفيديو: الكود + بيانات العلامة المائية (الاسم الكامل ورقم الموبايل كامل، قرار أحمد 17 ديسمبر)، والـ Worker بيطلب OTP من VdoCipher
   // قبل الكود: فحوص الجهاز والجلسة (Security.beginPlayback). الرفض بيرجع {allowed:false, reason}.

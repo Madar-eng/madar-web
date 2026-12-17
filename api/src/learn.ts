@@ -40,6 +40,14 @@ export async function learn(req: Request, env: Env, url: URL, base: string, secu
     h.set('cache-control', 'no-cache');
     return new Response(r.body, { status: r.status, headers: h });
   }
+  if (req.method === 'GET' && (path === '/pdf.min.mjs' || path === '/pdf.worker.min.mjs')) {
+    const r = await env.ASSETS.fetch(new Request(new URL(path, url.origin)));
+    const h = new Headers(r.headers);
+    for (const [k, v] of Object.entries(SEC)) h.set(k, v);
+    h.set('content-type', 'text/javascript; charset=utf-8');
+    h.set('cache-control', 'public, max-age=86400');
+    return new Response(r.body, { status: r.status, headers: h });
+  }
   if (!path.startsWith('/api/')) return new Response('Not found', { status: 404, headers: SEC });
 
   const app = req.headers.get('x-madar-client') === 'app';
@@ -84,7 +92,7 @@ export async function learn(req: Request, env: Env, url: URL, base: string, secu
       if (r.error) return out(r);
       const o = await env.FILES.get(r.data.key);
       if (!o) return json({ error: 'not_found' }, 404);
-      return new Response(o.body, { headers: { ...SEC, 'content-type': 'application/pdf', 'cache-control': 'private, no-store',
+      return new Response(o.body, { headers: { ...SEC, 'content-type': 'application/pdf', 'cache-control': 'private, no-store', 'x-madar-wm': encodeURIComponent(String(r.data.wm ?? '')),
         'content-disposition': `inline; filename*=UTF-8''${encodeURIComponent(String(r.data.title).slice(0, 80))}.pdf` } });
     }
     // صور الأسئلة: لو المادة من مواده بس

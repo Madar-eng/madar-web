@@ -45,7 +45,54 @@ Object.assign(T.ar, { reopen: 'طلب إعادة الفتح', reopenSent: 'أُ�
 Object.assign(S, { page: 'courses', cc: {}, quiz: null, tickets: null, ticket: null, newT: false, video: null });
 const getJ = p => api(p);
 const sizeText = b => b ? (b > 1048576 ? num(b / 1048576, 1) + ' MB' : num(Math.max(1, b / 1024)) + ' KB') : '';
-const fileLink = f => `<a class="btn" href="${BASE}/api/files/${esc(f.id)}" target="_blank" rel="noopener">📄 <bdi>${esc(f.title)}</bdi> <span class="muted" dir="ltr">${esc(sizeText(f.size))}</span></a>`;
+const fileLink = f => `<button class="btn" data-a="pdf" data-v="${esc(f.id)}" data-t="${esc(f.title)}">📄 <bdi>${esc(f.title)}</bdi> <span class="muted" dir="ltr">${esc(sizeText(f.size))}</span></button>`;
+// الـ PDF بيتفتح هنا (pdf.js) والعلامة المائية (الاسم والرقم) بتترسم على كل صفحة نفسها، ومفيش رابط تنزيل
+let pdfLib = null;
+async function openPdf(id, title) {
+  const x = t(), box = document.createElement('div');
+  document.querySelectorAll('.modal').forEach(m => m.remove());
+  box.className = 'modal pdfm';
+  box.innerHTML = `<div class="mbox pdfbox"><div class="pdfbar"><b><bdi>${esc(title)}</bdi></b><button data-a="vclose">${esc(x.close)}</button></div><div class="pdfpages"><p class="muted">${esc(x.loading)}</p></div></div>`;
+  document.body.appendChild(box);
+  const pages = box.querySelector('.pdfpages');
+  const fail = code => { pages.innerHTML = `<p>${esc(errText(code))}</p>`; };
+  try {
+    if (!bound) { const b = await api('device', { device_id: deviceId(), name: devName() }); if (b.error) return fail(b.error); bound = true; }
+    const r = await fetch(`${BASE}/api/files/${encodeURIComponent(id)}`, { credentials: 'same-origin', cache: 'no-store' });
+    if (!r.ok) { const e = await r.json().catch(() => ({})); if (e.error === 'device_not_allowed') bound = false; return fail(e.error || 'generic'); }
+    const wm = decodeURIComponent(r.headers.get('x-madar-wm') || '');
+    const data = new Uint8Array(await r.arrayBuffer());
+    if (!pdfLib) { pdfLib = await import(`${BASE}/pdf.min.mjs`); pdfLib.GlobalWorkerOptions.workerSrc = `${BASE}/pdf.worker.min.mjs`; }
+    const doc = await pdfLib.getDocument({ data, isEvalSupported: false, disableFontFace: false }).promise;
+    pages.innerHTML = '';
+    for (let n = 1; n <= doc.numPages; n++) {
+      if (!box.isConnected) return;
+      const page = await doc.getPage(n);
+      const w = Math.min(pages.clientWidth - 4 || 800, 1000), v1 = page.getViewport({ scale: 1 });
+      const dpr = Math.min(window.devicePixelRatio || 1, 2), vp = page.getViewport({ scale: (w / v1.width) * dpr });
+      const c = document.createElement('canvas');
+      c.width = Math.floor(vp.width); c.height = Math.floor(vp.height); c.style.width = w + 'px';
+      c.addEventListener('contextmenu', e => e.preventDefault());
+      pages.appendChild(c);
+      const ctx = c.getContext('2d');
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      stampWm(ctx, c.width, c.height, wm, dpr);
+    }
+  } catch (e) { console.error(e); fail('generic'); }
+}
+function stampWm(ctx, W, H, text, dpr) {
+  if (!text) return;
+  ctx.save();
+  ctx.fillStyle = 'rgba(200, 30, 30, 0.16)';
+  ctx.font = `600 ${Math.round(18 * dpr)}px system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.translate(W / 2, H / 2); ctx.rotate(-Math.PI / 6);
+  const stepX = ctx.measureText(text).width + 80 * dpr, stepY = 120 * dpr, R = Math.hypot(W, H);
+  for (let y = -R, row = 0; y <= R; y += stepY, row++)
+    for (let x = -R + (row % 2) * stepX / 2; x <= R; x += stepX) ctx.fillText(text, x, y);
+  ctx.restore();
+}
+
 
 // ---------------------------------------------------------------- التنقل: موادي / الدعم
 const homeBase = home;
@@ -283,6 +330,7 @@ document.addEventListener('click', async e => {
   const a = b.dataset.a, v = b.dataset.v;
   if (a === 'page') { S.page = v; S.ticket = null; S.newT = false; render(); }
   if (a === 'watch') openVideo(v);
+  if (a === 'pdf') openPdf(v, b.dataset.t || '');
   if (a === 'vclose') { stopPlayback(true); YT.f = null; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); b.closest('.modal')?.remove(); }
   if (a === 'ytplay') ytCmd(YT.playing ? 'pauseVideo' : 'playVideo');
   if (a === 'ytskip') ytCmd('seekTo', [Math.max(0, YT.t + Number(v)), true]);
