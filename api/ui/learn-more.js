@@ -86,11 +86,15 @@ function stampWm(ctx, W, H, text, dpr) {
   text = ltrNum(text);
   // زي التطبيق: سطر فوق وسطر تحت في كل صفحة
   ctx.save();
-  ctx.font = `600 ${Math.round(13 * dpr)}px system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif`;
+  ctx.font = `600 ${Math.round(12 * dpr)}px system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(200, 30, 30, 0.6)';
-  const m = 14 * dpr;
-  ctx.fillText(text, W / 2, m); ctx.fillText(text, W / 2, H - m);
+  const m = 16 * dpr, tw = ctx.measureText(text).width + 16 * dpr, th = 20 * dpr;
+  for (const y of [m, H - m]) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.beginPath(); ctx.roundRect(W / 2 - tw / 2, y - th / 2, tw, th, th / 2); ctx.fill();
+    ctx.fillStyle = 'rgba(190, 20, 20, 0.9)';
+    ctx.fillText(text, W / 2, y);
+  }
   ctx.restore();
 }
 
