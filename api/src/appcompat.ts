@@ -29,7 +29,7 @@ export const COMPAT_OPS = [
   'get_home', 'get_course_outline', 'get_weak_topics', 'get_my_mistakes', 'get_review_today', 'answer_review',
   'start_quiz', 'save_quiz_progress', 'submit_attempt', 'get_attempt_review', 'save_progress', 'get_app_config',
   'get_watermark_info', 'needs_terms', 'accept_terms', 'my_active_freezes', 'open_ticket', 'reply_ticket', 'mark_ticket_seen',
-  'update_my_phone', 'phone_available', 'question_image_key', 'self_mark_answer',
+  'update_my_phone', 'phone_available', 'question_image_key', 'self_mark_answer', 'delete_my_account',
   // قراية الجداول اللي التطبيق كان بيقراها مباشرة
   't_courses', 't_lessons', 't_lesson', 't_lesson_files', 't_file', 't_progress', 't_quizzes', 't_quiz', 't_attempts', 't_profile',
   't_tickets', 't_ticket', 't_messages', 't_notes', 'notes_add', 'notes_update', 'notes_delete', 't_faq', 't_announcements', 't_meetings',
@@ -459,6 +459,20 @@ export class AppCompat extends Portal {
     this.db.run('insert into support_seen (ticket_id, seen_at) values (?, ?) on conflict (ticket_id) do update set seen_at = excluded.seen_at', t.id, this.nowIso());
     return true;
   }
+  // حذف الحساب (شرط جوجل بلاي): الحساب بيتقفل فورًا (من غير دخول ولا جلسات)، وطلب الحذف بيوصل الأدمن كتذكرة دعم
+  // من نوع «الحساب». الحذف النهائي للبيانات بيعمله الأدمن؛ سجلات الدفع بتفضل للمحاسبة.
+  delete_my_account() {
+    const s = this.one('select full_name, phone from students where id = ?', this.me);
+    const id = crypto.randomUUID(), now = this.nowIso();
+    this.db.run(`insert into support_tickets (id, student_id, name, contact, category, subject, status, created_at, updated_at) values (?, ?, ?, ?, 'account', ?, 'open', ?, ?)`,
+      id, this.me, s.full_name, s.phone, 'طلب حذف الحساب', now, now);
+    this.db.run('insert into support_messages (id, ticket_id, is_staff, sender, body, created_at) values (?, ?, 0, ?, ?, ?)', crypto.randomUUID(), id, 'student',
+      'طلب الطالب حذف حسابه وبياناته الشخصية. أُوقف الحساب تلقائيًا، ولا يمكنه تسجيل الدخول. المطلوب: حذف البيانات الشخصية، مع الإبقاء على سجلات الدفع للمحاسبة.', now);
+    this.db.run('update students set is_active = 0 where id = ?', this.me);
+    this.db.run('delete from student_sessions where student_id = ?', this.me);
+    this.db.run('insert into audit_log (at, actor, action, data) values (?, ?, ?, ?)', now, 'student:' + this.me, 'account_delete_request', JSON.stringify({ ticket: id }));
+    return true;
+  }
   t_faq() { return []; }
   t_announcements() { return []; }
   t_meetings() { return []; }
@@ -466,7 +480,7 @@ export class AppCompat extends Portal {
 
 // نداء من التطبيق: نفس شرط الجهاز (إلا الدعم والحساب والشروط)
 export const COMPAT_FREE = ['get_app_config', 'needs_terms', 'accept_terms', 'my_active_freezes', 'open_ticket', 'reply_ticket', 'mark_ticket_seen',
-  'update_my_phone', 'phone_available', 't_profile', 't_tickets', 't_ticket', 't_messages', 't_faq', 't_announcements', 't_meetings', 'get_watermark_info'];
+  'update_my_phone', 'phone_available', 'delete_my_account', 't_profile', 't_tickets', 't_ticket', 't_messages', 't_faq', 't_announcements', 't_meetings', 'get_watermark_info'];
 export function runCompat(db: Db, nowIso: () => string, sessionHash: string, op: string, params: unknown) {
   if (!COMPAT_OPS.includes(op)) return { error: 'not_found' };
   const g = sessionGate(db, nowIso, sessionHash);

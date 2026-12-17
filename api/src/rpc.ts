@@ -73,6 +73,7 @@ const WRITE: Record<string, (b: Billing, a: any) => unknown> = {
   settings_save: (b, a) => D(b).settings_save(a),
   student_login_invite: (b, a) => SA(b).login_invite(a),   // من /api/student-login-invite بس (الـ Worker بيعمل التوكن)
   student_login_disable: (b, a) => SA(b).login_disable(a),
+  student_erase: (b, a) => SA(b).erase(a),
   security_policies_save: (b, a) => SEC(b).security_policies_save(a),
   device_revoke: (b, a) => SEC(b).device_revoke(a),
   device_reset_state: (b, a) => SEC(b).device_reset_state(a),

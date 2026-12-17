@@ -20,7 +20,7 @@ const T = {
     wrongOf: (w, a) => `${w} wrong of ${a}`, quiz: 'Quiz', date: 'Date', score: 'Score', result: 'Result', pass: 'Passed', fail: 'Not passed',
     paper: 'paper', app: 'app', of: (a, b) => `${a} of ${b}`, groups: 'Groups', live: 'in class', video: 'by video', absent: 'absent',
     attLine: (l, v, a) => `${l} in class · ${v} by video · ${a} absent`,
-    changePw: 'Change password', current: 'Current password', newPw: 'New password', cancel: 'Cancel', saved: 'Password changed.',
+    changePw: 'Change password', current: 'Current password', newPw: 'New password', cancel: 'Cancel', saved: 'Password changed.', delAcc: 'Delete account', delConfirm: 'Your account will be closed right away and you will not be able to sign in. Your personal data will then be deleted; payment records are kept for accounting. This cannot be undone. Delete your account?', delDone: 'Your account has been closed and your deletion request was sent.',
     errors: { bad_login: 'Email or password is incorrect.', locked: 'Too many attempts. Try again in 15 minutes.', bad_token: 'This link is invalid or has expired. Ask for a new one.', weak_password: 'Use at least 8 characters.', mismatch: 'The passwords do not match.', network: 'Connection problem. Try again.', internal: 'Something went wrong. Try again.' },
   },
   ar: {
@@ -35,7 +35,7 @@ const T = {
     quiz: 'الاختبار', date: 'التاريخ', score: 'الدرجة', result: 'النتيجة', pass: 'ناجح', fail: 'غير ناجح',
     paper: 'ورقي', app: 'في التطبيق', of: (a, b) => `${a} من ${b}`, groups: 'المجموعات', live: 'حضوريًا', video: 'بالفيديو', absent: 'غياب',
     attLine: (l, v, a) => `${arCount(l, 'حصة', 'حصتان', 'حصص', 'حصة', true)} حضوريًا · ${arCount(v, 'حصة', 'حصتان', 'حصص', 'حصة', true)} بالفيديو · ${arCount(a, 'غياب', 'غيابان', 'غيابات', 'غيابًا')}`,
-    changePw: 'تغيير كلمة المرور', current: 'كلمة المرور الحالية', newPw: 'كلمة المرور الجديدة', cancel: 'إلغاء', saved: 'تم تغيير كلمة المرور.',
+    changePw: 'تغيير كلمة المرور', current: 'كلمة المرور الحالية', newPw: 'كلمة المرور الجديدة', cancel: 'إلغاء', saved: 'تم تغيير كلمة المرور.', delAcc: 'حذف الحساب', delConfirm: 'سيُغلق حسابك فورًا ولن يمكنك تسجيل الدخول، ثم تُحذف بياناتك الشخصية، وتبقى سجلات الدفع لأغراض المحاسبة. لا يمكن التراجع عن ذلك. هل تريد حذف حسابك؟', delDone: 'أُغلق حسابك وأُرسل طلب الحذف.',
     errors: { bad_login: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.', locked: 'محاولات كثيرة. يُرجى المحاولة بعد 15 دقيقة.', bad_token: 'هذا الرابط غير صالح أو انتهت صلاحيته. يُرجى طلب رابط جديد.', weak_password: 'يُرجى استخدام ثمانية أحرف على الأقل.', mismatch: 'كلمتا المرور غير متطابقتين.', network: 'تعذّر الاتصال. يُرجى المحاولة مرة أخرى.', internal: 'حدث خطأ. يُرجى المحاولة مرة أخرى.' },
   },
 };
@@ -197,7 +197,7 @@ function bindTips(el) {
 
 function pwCard() {
   const x = t();
-  if (!S.pw) return `<p><button class="link" data-a="pw">${esc(x.changePw)}</button></p>`;
+  if (!S.pw) return `<p><button class="link" data-a="pw">${esc(x.changePw)}</button> · <button class="link" data-a="delacc" style="color:var(--bad,#c62828)">${esc(x.delAcc)}</button></p>`;
   return `<form class="card" id="pwf" style="max-width:400px"><h2>${esc(x.changePw)}</h2>
     <label for="o">${esc(x.current)}</label><input id="o" type="password" autocomplete="current-password" required>
     <label for="n1">${esc(x.newPw)}</label><input id="n1" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
@@ -213,6 +213,12 @@ document.addEventListener('click', async e => {
   if (a === 'tab') { S.tab = Number(b.dataset.i); S.note = ''; render(); }
   if (a === 'pw') { S.pw = true; S.err = ''; S.note = ''; render(); }
   if (a === 'pwcancel') { S.pw = false; S.err = ''; render(); }
+  if (a === 'delacc') {
+    if (!confirm(t().delConfirm)) return;
+    const r = await api('account/delete', {});
+    if (r.error) { alert(errText(r.error)); return; }
+    alert(t().delDone); S.me = null; S.view = 'login'; S.err = ''; render();
+  }
   if (a === 'signout') { await api('logout', {}); S.me = null; S.view = 'login'; S.err = ''; render(); }
 });
 

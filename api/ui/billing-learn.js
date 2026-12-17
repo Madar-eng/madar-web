@@ -17,7 +17,10 @@ accStudentPage = function () {
     <form id="lgf" class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
       <input name="email" type="email" dir="ltr" placeholder="student@example.com" value="${esc(L.email || '')}" required style="flex:1;min-width:200px">
       <button class="btn sm" data-a="lginvite" type="button">${L.status === 'none' ? 'إنشاء الحساب والرابط' : 'رابط جديد (تتوقف كلمة المرور الحالية)'}</button>
-      ${L.status !== 'none' ? '<button class="btn ghost sm" data-a="lgoff" type="button">إيقاف الحساب</button>' : ''}</form></div>`;
+      ${L.status !== 'none' ? '<button class="btn ghost sm" data-a="lgoff" type="button">إيقاف الحساب</button>' : ''}</form></div>
+    ${L.erased ? '<div class="card mut">حُذفت البيانات الشخصية لهذا الطالب.</div>' : L.delete_requested_at || !L.is_active ? `<div class="card"><div class="row"><b>حذف الحساب</b>${L.delete_requested_at ? `<span class="pill rejected" style="flex:none">طلب الطالب الحذف · ${esc(dtLg(L.delete_requested_at))}</span>` : ''}</div>
+      <div class="mut">${L.is_active ? 'فعّل الطالب؟ أوقفه أولًا من «تعديل الطالب» قبل حذف بياناته.' : 'يحذف الاسم ورقم الهاتف والجامعة والملاحظات وحساب الدخول والأجهزة وملاحظات الطالب والسجلات الأمنية. تبقى الفواتير والحضور ونتائج الاختبارات دون اسم لأغراض المحاسبة. لا يمكن التراجع عن ذلك.'}</div>
+      ${L.is_active ? '' : '<div class="acts" style="margin-top:8px"><button class="btn sm" style="background:#c62828;color:#fff" data-a="sterase" type="button">حذف البيانات الشخصية</button></div>'}</div>` : ''}`;
 };
 const dtLg = iso => { try { return new Date(iso).toLocaleString('ar-QA-u-nu-latn', { timeZone: 'Asia/Qatar', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }); } catch { return iso; } };
 async function lgLoad(id) {
@@ -36,9 +39,13 @@ Object.assign(A, {
     } catch (e) { toast(e.message); }
   },
   async lgcopy() { try { await navigator.clipboard.writeText(S.lgLink); toast('نُسخ الرابط.'); } catch { $('#lg_link')?.select(); toast('انسخ الرابط من الحقل.'); } },
+  async sterase() {
+    if (!confirm('حذف البيانات الشخصية لهذا الطالب نهائيًا؟ لا يمكن التراجع عن ذلك.')) return;
+    try { await cRpc('student_erase', { p_student: S.bstu.id }); S.lg = null; await lgLoad(S.bstu.id); toast('حُذفت البيانات الشخصية.'); } catch (e) { toast(e.message); }
+  },
   async lgoff() {
     if (!confirm('إيقاف حساب الدخول لهذا الطالب؟ ستُغلق أجهزته المتصلة، ويمكن إنشاء رابط جديد لاحقًا.')) return;
     try { await cRpc('student_login_disable', { p_student: S.bstu.id }); S.lgLink = null; S.lg = null; await lgLoad(S.bstu.id); toast('أُوقف الحساب.'); } catch (e) { toast(e.message); }
   },
 });
-Object.assign(LEDGER_ERR, { bad_email: 'البريد الإلكتروني غير صحيح.', email_taken: 'هذا البريد مستخدم لطالب آخر.', student_inactive: 'الطالب موقوف. فعّله أولًا.', bad_token: 'الرابط غير صالح.' });
+Object.assign(LEDGER_ERR, { bad_email: 'البريد الإلكتروني غير صحيح.', email_taken: 'هذا البريد مستخدم لطالب آخر.', student_inactive: 'الطالب موقوف. فعّله أولًا.', student_active: 'أوقف الطالب أولًا قبل حذف بياناته.', bad_token: 'الرابط غير صالح.' });

@@ -488,3 +488,34 @@ test('ملف المحتوى بمعرّفات ثابتة: إعادة الرفع �
   assert.deepEqual([f.r2_key, f.size, f.topic_id, f.title], [k2, 200, before.id, 'Density notes']);
   assert.equal(t.db.all('select count(*) n from content_files where topic_id = ? and deleted_at is null', before.id)[0].n, 1);
 });
+
+test('حذف الحساب: من التطبيق أو الموقع بيقفل الحساب فورًا ويبعت طلب للأدمن', async () => {
+  const t = setup(); world(t);
+  await t.signIn('s1', U(1), 's1@example.com');
+  await t.signIn('s2', U(2), 's2@example.com', null);  // من غير جهاز: الحذف مسموح برضه
+  // ثلاث تذاكر مفتوحة: الحد ما يمنعش طلب الحذف
+  for (let i = 0; i < 3; i++) await t.req('s1', '/api/support', { category: 'other', subject: `Q ${i}`, body: 'q' });
+  let r = await t.req('s1', '/api/account/delete', {});
+  assert.equal(r.status, 200); assert.equal(r.body.data, true);
+  assert.equal((await t.req('s1', '/api/courses')).status, 401, 'الجلسة اتقفلت');
+  assert.equal((await t.req('s1', '/api/login', { email: 's1@example.com', password: 'password 123' })).status, 401, 'مفيش دخول تاني');
+  const adm: any = t.rpc('support_list', {});
+  const req = adm.find((x: any) => x.category === 'account');
+  assert.equal(req.student_id, U(1)); assert.equal(req.subject, 'طلب حذف الحساب');
+  assert.ok(t.db.all("select * from audit_log where action = 'account_delete_request'").length === 1);
+  r = await t.req('s2', '/api/account/delete', {});
+  assert.equal(r.body.data, true, 'من غير جهاز');
+  assert.equal((await t.req('s1', '/api/account/delete', {})).status, 401, 'بعد القفل');
+  // الأدمن: بيشوف الطلب، وبيحذف البيانات الشخصية (لطالب موقوف بس)
+  const lg: any = t.rpc('student_login_get', { p_student: U(1) });
+  assert.equal(lg.is_active, false); assert.ok(lg.delete_requested_at);
+  t.rpc('student_create', { id: U(3), full_name: 'S3', phone: '+97455551299' });
+  assert.throws(() => t.rpc('student_erase', { p_student: U(3) }), /student_active/);
+  t.rpc('student_erase', { p_student: U(1) });
+  const st = t.db.all('select full_name, phone from students where id = ?', U(1))[0] as any;
+  assert.equal(st.full_name, 'طالب محذوف'); assert.equal(st.phone, null);
+  assert.equal(t.db.all('select * from student_logins where student_id = ?', U(1)).length, 0);
+  assert.equal(t.db.all('select * from student_devices where student_id = ?', U(1)).length, 0);
+  assert.equal((t.rpc('student_login_get', { p_student: U(1) }) as any).erased, true);
+  assert.ok((t.rpc('support_list', {}) as any).filter((x: any) => x.student_id === U(1)).every((x: any) => x.name === 'طالب محذوف'));
+});

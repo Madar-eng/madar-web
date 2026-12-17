@@ -23,7 +23,10 @@ export class StudentAuth {
   login_get(a: { p_student: string }) {
     if (!isUuid(a.p_student)) fail('not_found');
     const r = this.one('select * from student_logins where student_id = ?', a.p_student);
-    if (!r) return { status: 'none' };
+    const st = this.one('select is_active, full_name from students where id = ?', a.p_student);
+    const del = this.one("select id, created_at from support_tickets where student_id = ? and category = 'account' and subject = 'طلب حذف الحساب' order by created_at desc limit 1", a.p_student);
+    const extra = { is_active: !!st?.is_active, erased: st?.full_name === 'طالب محذوف', delete_requested_at: del?.created_at ?? null };
+    if (!r) return { status: 'none', ...extra };
     const now = this.nowIso();
     return {
       email: r.email,
@@ -31,6 +34,7 @@ export class StudentAuth {
       setup_expires: r.setup_hash ? r.setup_expires : null,
       last_login_at: r.last_login_at,
       sessions: this.one('select count(*) n from student_sessions where student_id = ? and expires_at > ?', a.p_student, now).n,
+      ...extra,
     };
   }
   // رابط جديد = كلمة المرور القديمة بتقف، والأجهزة اللي داخلة بتخرج
@@ -54,6 +58,21 @@ export class StudentAuth {
     if (!isUuid(a.p_student)) fail('not_found');
     this.db.run('delete from student_sessions where student_id = ?', a.p_student);
     this.db.run('delete from student_logins where student_id = ?', a.p_student);
+    return null;
+  }
+
+  // حذف البيانات الشخصية لطالب طلب حذف حسابه (لازم يكون موقوف): الاسم والرقم والدخول والأجهزة والملاحظات والسجلات الأمنية.
+  // الفواتير والحضور ونتائج الاختبارات بتفضل (للمحاسبة) لكن من غير اسم.
+  erase(a: { p_student: string }) {
+    const s = isUuid(a.p_student) && this.one('select is_active from students where id = ?', a.p_student);
+    if (!s) fail('not_found');
+    if (s.is_active) fail('student_active');
+    const id = a.p_student;
+    for (const t of ['student_sessions', 'student_logins', 'student_notes', 'student_devices', 'student_events', 'risk_signals', 'student_limits'])
+      this.db.run(`delete from ${t} where student_id = ?`, id);
+    this.db.run('update playback_log set ip = null where student_id = ?', id);
+    this.db.run("update students set full_name = 'طالب محذوف', phone = null, university = null, notes = null, user_id = null where id = ?", id);
+    this.db.run("update support_tickets set name = 'طالب محذوف', contact = null where student_id = ?", id);
     return null;
   }
 
