@@ -80,8 +80,10 @@ async function openPdf(id, title) {
     }
   } catch (e) { console.error(e); fail('generic'); }
 }
+const ltrNum = s => String(s || '').replace(/\+?\d[\d ]{5,}/g, m => '\u2066' + m + '\u2069');
 function stampWm(ctx, W, H, text, dpr) {
   if (!text) return;
+  text = ltrNum(text);
   ctx.save();
   ctx.fillStyle = 'rgba(200, 30, 30, 0.16)';
   ctx.font = `600 ${Math.round(18 * dpr)}px system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif`;
@@ -212,7 +214,7 @@ async function openVideo(topic) {
     : `https://player.vdocipher.com/v2/?otp=${encodeURIComponent(v.otp)}&playbackInfo=${encodeURIComponent(v.playbackInfo)}`;
   m.innerHTML = `<div class="vbox${yt ? ' yt' : ''}"><div class="vwrap"><iframe src="${esc(src)}" allow="encrypted-media; autoplay" referrerpolicy="strict-origin"></iframe>
     ${yt ? '<div class="vshield" data-a="ytplay"></div>' : ''}
-    <div class="wm" style="color:${esc(w.color || '#FF0000')};opacity:${Number(w.alpha) || 0.3}"><bdi>${esc(w.text || '')}</bdi></div></div>
+    <div class="wm" style="color:${esc(w.color || '#FF0000')};opacity:${Number(w.alpha) || 0.3}"><bdi>${esc(ltrNum(w.text))}</bdi></div></div>
     <div class="vctl" dir="ltr">${yt ? `<button data-a="ytplay" aria-label="Play">▶</button><button data-a="ytskip" data-v="-10">−10</button><button data-a="ytskip" data-v="10">+10</button>
       <input class="ytseek" type="range" min="0" max="1000" value="0" aria-label="Seek"><span class="yttime">0:00 / 0:00</span>
       <select class="ytrate" aria-label="Speed">${[0.75, 1, 1.25, 1.5, 2].map(r => `<option value="${r}"${r === 1 ? ' selected' : ''}>${r}×</option>`).join('')}</select>` : '<span style="flex:1"></span>'}
