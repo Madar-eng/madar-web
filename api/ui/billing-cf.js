@@ -23,7 +23,9 @@ accView = function () {
 };
 // ---------------------------------------------------------------- اليوم: حصص النهارده، واللي فات، وأرقام الشهر
 const loadBillingBase = loadBilling;
-loadBilling = async function () { await loadBillingBase(); S.dash = null; S.sch = null; S.pay = null; S.revD = null; if (S.bgp) { try { S.bgp = await bGroupLoad(S.bgp.id); } catch { S.bgp = null; } } };
+// مواد Cloudflare لقائمة «المادة في التطبيق» في فورم المجموعة (كانت بتيجي من Supabase فبتطلع فاضية)
+async function bCoursesLoad() { try { const l = await cRpc('content_courses'); S.courses = (l || []).map(c => ({ id: c.id, title_en: (c.code ? c.code + ' · ' : '') + c.title, title_ar: c.title_ar })); } catch { } }
+loadBilling = async function () { await Promise.all([loadBillingBase(), bCoursesLoad()]); S.dash = null; S.sch = null; S.pay = null; S.revD = null; if (S.bgp) { try { S.bgp = await bGroupLoad(S.bgp.id); } catch { S.bgp = null; } } };
 // «لم تُعقد»: بتتشال من القايمة على المتصفح ده (مش في الحسابات)
 const dSkips = () => { try { return JSON.parse(localStorage.getItem('madar_dash_skip') || '{}'); } catch { return {}; } };
 async function dashLoad() {
