@@ -163,7 +163,7 @@ async function openVideo(topic) {
   const yt = v.provider === 'youtube';
   const src = yt ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.youtube_id)}?controls=0&disablekb=1&fs=0&iv_load_policy=3&rel=0&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`
     : `https://player.vdocipher.com/v2/?otp=${encodeURIComponent(v.otp)}&playbackInfo=${encodeURIComponent(v.playbackInfo)}`;
-  m.innerHTML = `<div class="vbox${yt ? ' yt' : ''}"><div class="vwrap"><iframe src="${esc(src)}" allow="encrypted-media; fullscreen; picture-in-picture; autoplay" referrerpolicy="strict-origin"></iframe>
+  m.innerHTML = `<div class="vbox${yt ? ' yt' : ''}"><div class="vwrap"><iframe src="${esc(src)}" allow="encrypted-media; autoplay" referrerpolicy="strict-origin"></iframe>
     ${yt ? '<div class="vshield" data-a="ytplay"></div>' : ''}
     <div class="wm" style="color:${esc(w.color || '#FF0000')};opacity:${Number(w.alpha) || 0.3}"><bdi>${esc(w.text || '')}</bdi></div></div>
     <div class="vctl" dir="ltr">${yt ? `<button data-a="ytplay" aria-label="Play">▶</button><button data-a="ytskip" data-v="-10">−10</button><button data-a="ytskip" data-v="10">+10</button>
