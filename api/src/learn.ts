@@ -65,7 +65,7 @@ export async function learn(req: Request, env: Env, url: URL, base: string, secu
     return json({ data: await (stub as any).publicSettings() }, 200, { 'cache-control': 'public, max-age=300' });
   }
   const KNOWN_GET = /^\/api\/(courses(\/[0-9a-f-]{36})?|support(\/[0-9a-f-]{36})?|quizzes\/[0-9a-f-]{36}|files\/[0-9a-f-]{36}|qbank\/[0-9a-f-]{36}\/[0-9a-f]{64}\.(png|jpg|jpeg|webp))$/;
-  const KNOWN_POST = /^\/api\/(login|setup-info|setup|logout|password|support(\/[0-9a-f-]{36}\/reply)?|quizzes\/[0-9a-f-]{36}\/submit|video|device|device\/state|events|playback\/heartbeat|playback\/end|reopen)$/;
+  const KNOWN_POST = /^\/api\/(login|setup-info|setup|logout|password|support(\/[0-9a-f-]{36}\/reply)?|quizzes\/[0-9a-f-]{36}\/submit|video|device|device\/state|events|playback\/heartbeat|playback\/end|reopen|app\/[a-z_]{3,40})$/;
   if (req.method === 'GET') {
     if (!KNOWN_GET.test(path)) return json({ error: 'not_found' }, 404);
     if (!sessionHash) return json({ error: 'signed_out' }, 401);
@@ -151,7 +151,15 @@ export async function learn(req: Request, env: Env, url: URL, base: string, secu
     if (r.error) return json({ error: r.error }, 400);
     return signedIn(s.tok);
   }
+  let m0: RegExpExecArray | null;
   if (!sessionHash) return json({ error: 'signed_out' }, 401);
+  // التطبيق بشاشاته القديمة: /api/app/<اسم الدالة القديمة> والمعاملات في الـ body (للتطبيق بس)
+  m0 = /^\/api\/app\/([a-z_]{3,40})$/.exec(path);
+  if (m0) {
+    if (!app) return json({ error: 'not_found' }, 404);
+    const r = await (stub as any).compat(sessionHash, m0[1], b) as { data?: any; error?: string };
+    return r.error === 'signed_out' ? json({ error: 'signed_out' }, 401) : r.error ? json({ error: r.error }, r.error === 'not_found' ? 404 : 400) : json({ data: r.data });
+  }
   if (path === '/api/support') return out(await portal('ticket_create', { category: b.category, subject: b.subject, body: b.body }));
   let m = /^\/api\/support\/([0-9a-f-]{36})\/reply$/.exec(path);
   if (m) return out(await portal('ticket_reply', m[1], b.body));

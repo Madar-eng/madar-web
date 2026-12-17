@@ -404,6 +404,20 @@ create table if not exists study_days (
   seconds integer not null default 0,
   primary key (student_id, day)
 );
+-- امتحان التطبيق وهو شغال (زي quiz_attempts + quiz_attempt_snapshots في Supabase). بعد التسليم بيتنسخ لـ quiz_attempts بنفس الرقم
+create table if not exists app_attempts (
+  id text primary key,
+  quiz_id text not null references quizzes(id),
+  student_id text not null references students(id),
+  status text not null check (status in ('in_progress', 'submitted', 'expired')),
+  started_at text not null,
+  expires_at text,
+  submitted_at text,
+  draft text not null default '{}',
+  snapshot text not null,
+  background_count integer not null default 0
+);
+create index if not exists app_attempts_idx on app_attempts(student_id, quiz_id, status);
 create table if not exists import_map (
   source text not null,
   kind text not null,

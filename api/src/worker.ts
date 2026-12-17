@@ -7,6 +7,7 @@ import { Billing, BillingError } from './billing.ts';
 import { verifyAccess } from './access.ts';
 import { StudentAuth } from './student.ts';
 import { Portal, publicSettings } from './portal.ts';
+import { AppCompat, COMPAT_OPS } from './appcompat.ts';
 import { Security } from './security.ts';
 import { learn, randomHex, sha256hex } from './learn.ts';
 
@@ -315,6 +316,22 @@ export class BillingDO extends DurableObject<Env> {
     } catch (e) {
       if (e instanceof BillingError) return { error: e.code };
       console.error('portal', op, e instanceof Error ? e.message : String(e));
+      return { error: 'internal' };
+    }
+  }
+  // التطبيق الحالي بشاشاته القديمة: نفس دوال Supabase (appcompat.ts)
+  async compat(sessionHash: string, op: string, params: unknown) {
+    if (!COMPAT_OPS.includes(op)) return { error: 'not_found' };
+    const now = () => new Date().toISOString();
+    try {
+      return this.db.tx(() => {
+        const me = new StudentAuth(this.db, now).session(sessionHash);
+        if (!me) return { error: 'signed_out' };
+        return { data: (new AppCompat(this.db, now, me) as any)[op](params ?? {}) ?? null };
+      });
+    } catch (e) {
+      if (e instanceof BillingError) return { error: e.code };
+      console.error('compat', op, e instanceof Error ? e.message : String(e));
       return { error: 'internal' };
     }
   }

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { harness } from './nodedb.ts';
 import { StudentAuth } from '../src/student.ts';
 import { Portal, publicSettings } from '../src/portal.ts';
+import { AppCompat, COMPAT_OPS } from '../src/appcompat.ts';
 import { BillingError } from '../src/billing.ts';
 import { learn, sha256hex, randomHex } from '../src/learn.ts';
 
@@ -20,6 +21,11 @@ function setup() {
       auth: async (op: string, ...a: unknown[]) => wrap(() => (new StudentAuth(h.db, now) as any)[op](...a)),
       portal: async (sh: string, op: string, ...a: unknown[]) => {
         try { return h.db.tx(() => { const me = new StudentAuth(h.db, now).session(sh); if (!me) return { error: 'signed_out' }; return { data: (new Portal(h.db, now, me) as any)[op](...a) ?? null }; }); }
+        catch (e) { if (e instanceof BillingError) return { error: e.code }; throw e; }
+      },
+      compat: async (sh: string, op: string, p: unknown) => {
+        if (!COMPAT_OPS.includes(op)) return { error: 'not_found' };
+        try { return h.db.tx(() => { const me = new StudentAuth(h.db, now).session(sh); if (!me) return { error: 'signed_out' }; return { data: (new AppCompat(h.db, now, me) as any)[op](p ?? {}) ?? null }; }); }
         catch (e) { if (e instanceof BillingError) return { error: e.code }; throw e; }
       },
       publicSettings: async () => publicSettings(h.db),
@@ -283,4 +289,91 @@ test('التجميد وحد المشاهدات وطلب إعادة الفتح', 
   const v = t.rpc('security_student', { p_student: U(1) }) as any;
   assert.ok(v.events.some((e: any) => e.type === 'reopen_requested'));
   assert.equal(v.reopen[0].status, 'approved');
+});
+
+test('التطبيق بشاشاته القديمة على Cloudflare: الرئيسية والمادة والامتحان وأخطائي والمراجعة والتقدّم والملاحظات والدعم', async () => {
+  const t = setup(), w = world(t);
+  const q = (id: string, type: string, extra: any) => ({ id, chapter_no: 2, type, difficulty: 'easy', points: 1, text: id, explain: 'because', ...extra });
+  t.rpc('qbank_import', { p_course: w.aech, p_questions: [q('m1', 'mcq', { options: ['a', 'b', 'c'], answer: 2 }), q('t1', 'tf', { answer: false }), q('n1', 'numeric', { answer: 5 })] });
+  const z = (t.rpc('quiz_save', { p_course: w.aech, p_title: 'App quiz', p_kind: 'app', p_questions: ['m1', 't1'], p_published: true }) as any).id;
+  t.rpc('quiz_save', { p_course: w.aech, p_title: 'Paper', p_kind: 'paper', p_questions: ['m1'], p_published: true });
+  // التوكن بتاع التطبيق
+  const tok = randomHex(32);
+  t.rpc('student_login_invite', { p_student: U(1), p_email: 's1@example.com', p_setup_hash: await sha256hex(tok) });
+  const H = { 'x-madar-client': 'app' };
+  const set = await t.req('app', '/api/setup', { token: tok, password: 'password 123' }, H);
+  const A = { ...H, authorization: `Bearer ${set.body.data.token}` };
+  const call = async (name: string, p: any = {}) => { const r = await t.req('app', `/api/app/${name}`, p, A); return r.status === 200 ? r.body.data : { __error: r.body.error, status: r.status }; };
+  assert.equal((await t.req('s1', '/api/app/get_home', {})).status, 401, 'من غير توكن');
+  assert.equal((await call('drop_tables')).status, 404, 'دالة مش معروفة');
+
+  const o = await call('get_course_outline', { p_course: w.aech });
+  assert.equal(o.course.code, 'AECH 2142');
+  assert.deepEqual(o.chapters[0].topics.map((x: any) => [x.title_en, x.has_video]), [['Published', true]]);
+  assert.deepEqual(o.no_chapter.map((x: any) => x.title_en), ['Rec A'], 'تسجيل مجموعته');
+  assert.equal(await call('get_course_outline', { p_course: w.heat }), null, 'مادة مش بتاعته');
+  assert.deepEqual((await call('t_lesson_files')).map((f: any) => f.title_en), ['Pub notes']);
+  assert.deepEqual((await call('t_courses')).map((c: any) => c.code), ['AECH 2142']);
+
+  // التقدّم
+  assert.deepEqual(await call('save_progress', { p_lesson: w.pub, p_position: 100, p_duration: 600, p_watched_delta: 60 }), { completed: false, position: 100 });
+  assert.equal((await call('save_progress', { p_lesson: w.draft, p_position: 1 })).__error, 'no_access');
+  let home = await call('get_home');
+  assert.equal(home.continue.lesson_id, w.pub);
+  assert.equal(home.continue.remaining_seconds, 500);
+  assert.equal(home.courses[0].lessons_total, 2);
+  assert.equal(home.streak_days, 1);
+  assert.equal(home.week_seconds, 60);
+  assert.equal(home.next_action.type, 'continue');
+  assert.equal((await call('t_progress', { lesson: w.pub })).position_seconds, 100);
+
+  // الامتحان: الإجابة مش ظاهرة قبل التسليم
+  assert.deepEqual((await call('t_quizzes')).map((x: any) => x.title), ['App quiz'], 'الورقي مش في التطبيق');
+  const st = await call('start_quiz', { p_quiz: z });
+  assert.equal(st.questions.length, 2);
+  assert.ok(!JSON.stringify(st).includes('correct'), 'الإجابة الصح مش في الأسئلة');
+  assert.equal((await call('start_quiz', { p_quiz: z })).resumed, true, 'نفس المحاولة');
+  const snap = JSON.parse(t.db.all('select snapshot from app_attempts where id = ?', st.attempt_id)[0].snapshot);
+  const right = Object.fromEntries(snap.map((e: any) => [e.id, e.correct_pos]));
+  const mid = snap.find((e: any) => e.text === 'm1').id, tid = snap.find((e: any) => e.text === 't1').id;
+  assert.equal((await call('save_quiz_progress', { p_attempt: st.attempt_id, p_answers: { [mid]: right[mid] } })).saved, true);
+  const res = await call('submit_attempt', { p_attempt: st.attempt_id, p_answers: { [mid]: right[mid], [tid]: 1 - right[tid] } });
+  assert.equal(res.score, 1); assert.equal(res.total_points, 2); assert.equal(res.percent, 50);
+  assert.equal((await call('submit_attempt', { p_attempt: st.attempt_id, p_answers: {} })).__error, 'already_submitted');
+  const rv = await call('get_attempt_review', { p_attempt: st.attempt_id });
+  assert.equal(rv.questions.length, 2);
+  assert.equal(t.db.all("select count(*) n from quiz_attempts where id = ? and kind = 'app'", st.attempt_id)[0].n, 1, 'المحاولة في اللوحة');
+  assert.equal(JSON.parse(t.db.all('select response from quiz_answers where question_id = ?', tid)[0].response), true, 'الإجابة المحفوظة بالقيمة الأصلية');
+  assert.deepEqual((await call('t_attempts', { quiz: z })).map((x: any) => x.status), ['submitted']);
+
+  // أخطائي والمراجعة والمواضيع الضعيفة
+  const mk = await call('get_my_mistakes');
+  assert.deepEqual(mk.map((x: any) => [x.question_text, x.options, x.correct_option, x.topic]), [['t1', ['True', 'False'], 1, 'Chapter 2']]);
+  home = await call('get_home');
+  assert.equal(home.review_due, 1);
+  assert.equal(home.next_action.type, 'review');
+  const today = await call('get_review_today');
+  assert.equal(today[0].question_id, tid);
+  const ans = await call('answer_review', { p_question: tid, p_selected: 1 });
+  assert.equal(ans.correct, true);
+  assert.equal((await call('get_review_today')).length, 0, 'اتأجل');
+  assert.equal((await call('answer_review', { p_question: tid, p_selected: 1 })).__error, 'not_in_review');
+  assert.deepEqual((await call('get_weak_topics', { p_course: w.aech })).map((x: any) => [x.topic, x.percent]), [['Chapter 2', 50]]);
+
+  // الملاحظات
+  const n = await call('notes_add', { lesson_id: w.pub, kind: 'video', position_seconds: 42, body: 'note' });
+  assert.equal(n.position_seconds, 42);
+  await call('notes_update', { id: n.id, body: 'edited' });
+  assert.deepEqual((await call('t_notes', { lesson: w.pub })).map((x: any) => x.body), ['edited']);
+  assert.equal((await call('notes_add', { lesson_id: w.draft, kind: 'video', body: 'x' })).__error, 'no_access');
+  await call('notes_delete', { id: n.id });
+  assert.equal((await call('t_notes', { lesson: w.pub })).length, 0);
+
+  // الدعم
+  const tk = await call('open_ticket', { p_category: 'video', p_body: 'The video does not play' });
+  t.rpc('support_reply', { p_ticket: tk, p_body: 'Try again now' });
+  assert.equal((await call('t_tickets'))[0].last_staff_at != null, true);
+  assert.deepEqual((await call('t_messages', { ticket: tk })).map((m: any) => m.is_staff), [false, true]);
+  assert.equal(await call('mark_ticket_seen', { p_ticket: tk }), true);
+  assert.equal((await call('t_profile')).account_status, 'active');
 });

@@ -22,18 +22,18 @@ export function publicSettings(db: Db) {
 }
 
 export class Portal {
-  private db: Db; private nowIso: () => string; private me: string; private sec: Security;
+  protected db: Db; protected nowIso: () => string; protected me: string; protected sec: Security;
   constructor(db: Db, nowIso: () => string, student: string) { this.db = db; this.nowIso = nowIso; this.me = student; this.sec = new Security(db, nowIso); }
-  private one(sql: string, ...a: unknown[]) { return this.db.all(sql, ...a)[0]; }
-  private today() { return this.nowIso().slice(0, 10); }
+  protected one(sql: string, ...a: unknown[]) { return this.db.all(sql, ...a)[0]; }
+  protected today() { return this.nowIso().slice(0, 10); }
 
   // ---------------------------------------------------------------- الصلاحيات
   // المجموعات السارية: نشطة، والطالب ما سابهاش
-  private myGroups(): string[] {
+  protected myGroups(): string[] {
     return this.db.all(`select g.id from group_members m join class_groups g on g.id = m.group_id
       where m.student_id = ? and g.is_active = 1 and (m.left_on is null or m.left_on >= ?)`, this.me, this.today()).map(r => r.id as string);
   }
-  private myCourses(): string[] {
+  protected myCourses(): string[] {
     const gs = this.myGroups();
     if (!gs.length) return [];
     return this.db.all(`select distinct c.id from class_groups g join courses c on c.id = g.course_id
@@ -41,13 +41,13 @@ export class Portal {
       .filter(id => !this.sec.frozen(this.me, id));   // المادة المجمّدة بتختفي لحد ما التجميد يخلص
   }
   course_ok(id: string) { this.course(id); return true; }
-  private course(id: unknown) {
+  protected course(id: unknown) {
     if (!isUuid(id)) fail('not_found');
     if (!this.myCourses().includes(id as string)) fail(this.sec.frozen(this.me, id as string) ? 'account_frozen' : 'not_found');
     return id as string;
   }
   // الموضوع مسموح لو منشور، ومادته من مواده، ولو تسجيل مجموعة يبقى من مجموعاته
-  private topicOk(t: any) {
+  protected topicOk(t: any) {
     if (!t || t.deleted_at || !t.published || !this.myCourses().includes(t.course_id)) return false;
     if (t.group_id) return this.myGroups().includes(t.group_id);
     return !!t.chapter_id && !!this.one('select 1 x from chapters where id = ? and deleted_at is null', t.chapter_id);
@@ -135,7 +135,7 @@ export class Portal {
   }
 
   // ---------------------------------------------------------------- الكويزات «في التطبيق»
-  private quizzes(cid: string) {
+  protected quizzes(cid: string) {
     const gs = this.myGroups();
     return this.db.all(`select z.id, z.title, z.time_limit_minutes, z.pass_percent, z.group_id,
         (select count(*) from quiz_questions q where q.quiz_id = z.id) questions,
@@ -145,7 +145,7 @@ export class Portal {
       .filter(z => !z.group_id || gs.includes(z.group_id))
       .map(({ group_id, ...z }) => z);
   }
-  private quiz(id: unknown) {
+  protected quiz(id: unknown) {
     const z = isUuid(id) && this.one("select * from quizzes where id = ? and kind = 'app' and status = 'published' and deleted_at is null", id);
     if (!z || !this.myCourses().includes(z.course_id) || (z.group_id && !this.myGroups().includes(z.group_id))) fail('not_found');
     return z;
@@ -196,7 +196,7 @@ export class Portal {
           and m.created_at > coalesce((select seen_at from support_seen s where s.ticket_id = t.id), '')) unread
       from support_tickets t where t.student_id = ? order by case t.status when 'resolved' then 1 else 0 end, t.updated_at desc`, this.me);
   }
-  private ticket(id: unknown) {
+  protected ticket(id: unknown) {
     const t = isUuid(id) && this.one('select * from support_tickets where id = ? and student_id = ?', id, this.me);
     if (!t) fail('not_found');
     return t;
@@ -211,8 +211,8 @@ export class Portal {
         .map(m => ({ id: m.id, from_staff: !!m.is_staff, body: m.body, created_at: m.created_at })),
     };
   }
-  private body(b: unknown) { const s = String(b ?? '').trim(); if (!s || s.length > 3000) fail('bad_body'); return s; }
-  private limit() {
+  protected body(b: unknown) { const s = String(b ?? '').trim(); if (!s || s.length > 3000) fail('bad_body'); return s; }
+  protected limit() {
     const n = this.one(`select count(*) n from support_messages m join support_tickets t on t.id = m.ticket_id
       where t.student_id = ? and m.is_staff = 0 and m.created_at > ?`, this.me, new Date(Date.parse(this.nowIso()) - 864e5).toISOString()).n;
     if (n >= DAILY_MESSAGES) fail('too_many');
