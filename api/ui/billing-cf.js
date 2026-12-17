@@ -27,7 +27,7 @@ const loadBillingBase = loadBilling;
 // (تحميل Supabase القديم بيكتب فوقها [] فالقائمة بتتقرا من نسختنا بس)
 let bCourses = [];
 Object.defineProperty(S, 'courses', { get: () => bCourses, set: () => {}, configurable: true });
-async function bCoursesLoad() { try { const l = await cRpc('content_courses'); bCourses = (l || []).map(c => ({ id: c.id, title_en: (c.code ? c.code + ' · ' : '') + c.title, title_ar: c.title_ar })); } catch { } }
+async function bCoursesLoad() { try { const r = await sb.rpc('content_courses'); if (r.error) return; const l = r.data; bCourses = (l || []).map(c => ({ id: c.id, title_en: (c.code ? c.code + ' · ' : '') + c.title, title_ar: c.title_ar })); } catch { } }
 loadBilling = async function () { await Promise.all([loadBillingBase(), bCoursesLoad()]); S.dash = null; S.sch = null; S.pay = null; S.revD = null; if (S.bgp) { try { S.bgp = await bGroupLoad(S.bgp.id); } catch { S.bgp = null; } } };
 // «لم تُعقد»: بتتشال من القايمة على المتصفح ده (مش في الحسابات)
 const dSkips = () => { try { return JSON.parse(localStorage.getItem('madar_dash_skip') || '{}'); } catch { return {}; } };
