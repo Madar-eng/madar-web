@@ -372,3 +372,6 @@ document.addEventListener('click', async e => {
   if (a === 'topen') openTicket(v);
   if (a === 'tback') { S.ticket = null; render(); }
 });
+
+// الصفحة ممكن تكون اترسمت من learn.js قبل ما الملف ده يخلص تحميل (الدخول بيرجع أسرع): نرسمها تاني بالشاشات الكاملة
+if (S.view === 'home') render();
