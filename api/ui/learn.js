@@ -12,7 +12,7 @@ const T = {
   en: {
     brand: 'Madar Eng.', other: 'العربية', signin: 'Sign in', email: 'Email', password: 'Password', signout: 'Sign out',
     setTitle: 'Set your password', setHint: 'At least 8 characters.', confirm: 'Confirm password', save: 'Save and continue',
-    hello: n => `Hello, ${n}`, noCourses: 'No courses yet. They appear here once you join a group.',
+    hello: n => `Hello, ${n}`, welcome: 'Your courses, files and quizzes in one place.', signinSub: 'Sign in to continue learning.', progress: 'Your progress', noCourses: 'No courses yet. They appear here once you join a group.',
     avg: 'Quiz average', taken: 'Quizzes taken', att: 'Sessions attended', hours: 'Hours attended',
     scores: 'Quiz scores', scoresHint: 'Percent for each quiz, oldest first.', noQuizzes: 'No quiz results in this course yet.',
     mistakes: 'Mistakes by chapter', mistakesHint: 'Share of your answers in each chapter that were wrong.',
@@ -26,7 +26,7 @@ const T = {
   ar: {
     brand: 'مدار', other: 'English', signin: 'تسجيل الدخول', email: 'البريد الإلكتروني', password: 'كلمة المرور', signout: 'تسجيل الخروج',
     setTitle: 'تعيين كلمة المرور', setHint: 'ثمانية أحرف على الأقل.', confirm: 'تأكيد كلمة المرور', save: 'حفظ ومتابعة',
-    hello: n => `مرحبًا، ${n}`, noCourses: 'لا توجد مواد بعد. ستظهر هنا عند انضمامك إلى مجموعة.',
+    hello: n => `مرحبًا، ${n}`, welcome: 'موادك وملفاتك واختباراتك في مكان واحد.', signinSub: 'سجّل الدخول لمتابعة التعلّم.', progress: 'تقدّمك', noCourses: 'لا توجد مواد بعد. ستظهر هنا عند انضمامك إلى مجموعة.',
     avg: 'متوسط الاختبارات', taken: 'الاختبارات المنجزة', att: 'الحصص التي حضرتها', hours: 'ساعات الحضور',
     scores: 'نتائج الاختبارات', scoresHint: 'النسبة المئوية لكل اختبار، من الأقدم إلى الأحدث.', noQuizzes: 'لا توجد نتائج اختبارات في هذه المادة بعد.',
     mistakes: 'الأخطاء حسب الفصل', mistakesHint: 'نسبة الإجابات الخاطئة في كل فصل.',
@@ -69,7 +69,7 @@ function render() {
   $('#who').innerHTML = S.view === 'home' ? `<button class="link" data-a="signout">${esc(x.signout)}</button>` : '';
   if (S.view === 'loading') { app.innerHTML = '<p class="muted">…</p>'; return; }
   if (S.view === 'setup') {
-    app.innerHTML = `<form class="card narrow" id="f">
+    app.innerHTML = `<form class="card auth" id="f">
       <h1>${esc(x.setTitle)}</h1>
       ${S.setup ? `<p class="muted">${esc(S.setup.full_name)} · <bdi>${esc(S.setup.email)}</bdi></p>` : ''}
       <label for="p1">${esc(x.password)}</label><input id="p1" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
@@ -81,12 +81,12 @@ function render() {
     return;
   }
   if (S.view === 'login') {
-    app.innerHTML = `<form class="card narrow" id="f">
-      <h1>${esc(x.signin)}</h1>
+    app.innerHTML = `<div class="auth"><div class="hero"><h1>${esc(x.brand)}</h1><p>${esc(x.signinSub)}</p></div><form class="card" id="f">
+      <h2>${esc(x.signin)}</h2>
       <label for="em">${esc(x.email)}</label><input id="em" type="email" autocomplete="username" required dir="ltr">
       <label for="pw">${esc(x.password)}</label><input id="pw" type="password" autocomplete="current-password" required>
       <div class="err" role="alert">${esc(S.err)}</div>
-      <button class="pri" >${esc(x.signin)}</button></form>`;
+      <button class="pri" style="width:100%;margin-top:6px">${esc(x.signin)}</button></form></div>`;
     $('#f').onsubmit = onLogin;
     return;
   }
@@ -98,26 +98,44 @@ function render() {
 
 function home() {
   const x = t(), me = S.me, cs = me.courses;
-  let h = `<h1>${esc(x.hello('\u2068' + me.student.full_name + '\u2069'))}</h1>`;
+  let h = `<section class="hero"><h1>${esc(x.hello('\u2068' + me.student.full_name + '\u2069'))}</h1><p>${esc(x.welcome)}</p></section>`;
   if (S.note) h += `<p class="ok" role="status">${esc(S.note)}</p>`;
   if (!cs.length) return h + `<div class="card empty">${esc(x.noCourses)}</div>` + pwCard();
   if (S.tab >= cs.length) S.tab = 0;
-  h += `<div class="tabs" role="tablist">${cs.map((c, i) => `<button role="tab" aria-selected="${i === S.tab}" data-a="tab" data-i="${i}"><bdi>${esc(c.code || c.title)}</bdi></button>`).join('')}</div>`;
+  // كارت لكل مادة: الكود والاسم ودائرة متوسط الاختبارات
+  if (cs.length > 1) h += `<div class="ccards" role="tablist">${cs.map((c, i) => `<button class="ccard" role="tab" aria-selected="${i === S.tab}" data-a="tab" data-i="${i}">
+    ${ring(c.avg_percent)}<span style="min-width:0"><span class="code"><bdi>${esc(c.code || '')}</bdi></span><span class="ttl" dir="ltr" style="text-align:start"><bdi>${esc(c.title)}</bdi></span></span></button>`).join('')}</div>`;
   return h + course(cs[S.tab]) + pwCard();
 }
 
 function course(c) {
+  return courseHead(c) + courseStats(c);
+}
+// دائرة النسبة (متوسط الاختبارات)
+function ring(p, size = 46) {
+  const r = size / 2 - 4, C = 2 * Math.PI * r, v = p == null ? 0 : Math.max(0, Math.min(100, p));
+  return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--grid)" stroke-width="5"/>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(C * v / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
+    <text x="50%" y="54%" text-anchor="middle" dominant-baseline="middle">${p == null ? '—' : Math.round(p) + '%'}</text></svg>`;
+}
+// رأس المادة: الاسم والمجموعات والأرقام
+function courseHead(c) {
   const x = t(), a = c.attendance;
   const attended = (a.live || 0) + (a.video || 0);
-  let h = `<div class="card"><h2 dir="ltr" style="text-align:start"><bdi>${esc(c.code ? c.code + ' · ' : '')}${esc(c.title)}</bdi></h2>`;
-  if (c.groups.length) h += `<p class="muted">${esc(x.groups)}: ${c.groups.map(g => `<bdi>${esc(g.title)}</bdi>`).join('، ')}</p>`;
+  let h = `<div class="chead">${c.code ? `<span class="chip"><bdi>${esc(c.code)}</bdi></span>` : ''}<h2 dir="ltr"><bdi>${esc(c.title)}</bdi></h2>
+    ${c.groups.length ? `<span class="muted">${esc(x.groups)}: ${c.groups.map(g => `<bdi>${esc(g.title)}</bdi>`).join('، ')}</span>` : ''}</div>`;
   h += `<div class="tiles">
-    <div class="tile"><div class="v">${pctText(c.avg_percent)}</div><div class="k">${esc(x.avg)}</div></div>
-    <div class="tile"><div class="v">${num(c.quizzes.length)}</div><div class="k">${esc(x.taken)}</div></div>
-    <div class="tile"><div class="v">${a.total ? esc(x.of(num(attended), num(a.total))) : '—'}</div><div class="k">${esc(x.att)}</div></div>
-    <div class="tile"><div class="v">${num(a.hours, 1)}</div><div class="k">${esc(x.hours)}</div></div></div>`;
-  if (a.total) h += `<p class="muted">${esc(x.attLine(a.live || 0, a.video || 0, a.absent || 0))}</p>`;
-  h += '</div>';
+    <div class="tile"><span class="ic">🎯</span><div><div class="v">${pctText(c.avg_percent)}</div><div class="k">${esc(x.avg)}</div></div></div>
+    <div class="tile"><span class="ic">📝</span><div><div class="v">${num(c.quizzes.length)}</div><div class="k">${esc(x.taken)}</div></div></div>
+    <div class="tile"><span class="ic">📅</span><div><div class="v">${a.total ? esc(x.of(num(attended), num(a.total))) : '—'}</div><div class="k">${esc(x.att)}</div></div></div>
+    <div class="tile"><span class="ic">⏱️</span><div><div class="v">${num(a.hours, 1)}</div><div class="k">${esc(x.hours)}</div></div></div></div>`;
+  if (a.total) h += `<p class="muted" style="margin:-6px 0 14px">${esc(x.attLine(a.live || 0, a.video || 0, a.absent || 0))}</p>`;
+  return h;
+}
+// التقدّم: نتايج الاختبارات والأخطاء بالفصل
+function courseStats(c) {
+  const x = t();
+  let h = `<div class="sec"><h2>${esc(x.progress)}</h2></div>`;
   // نتايج الكويزات: عمود لكل كويز (سلسلة واحدة = لون واحد ومن غير legend)، والجدول تحت هو نفس البيانات
   h += `<div class="card"><h2>${esc(x.scores)}</h2>`;
   if (!c.quizzes.length) h += `<div class="empty">${esc(x.noQuizzes)}</div>`;

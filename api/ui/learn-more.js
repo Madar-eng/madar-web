@@ -2,7 +2,7 @@
 // بيتحمّل بعد learn.js وبيلفّ home وcourse. الواجهة إنجليزي والعربي فصحى، والمحتوى (العناوين) إنجليزي دايمًا (قرار 10 ديسمبر).
 'use strict';
 Object.assign(T.en, {
-  navCourses: 'My courses', navSupport: 'Support', content: 'Content', loading: 'Loading…', noContent: 'No content in this course yet.',
+  navCourses: 'My courses', navSupport: 'Support', minShort: 'min', videoW: 'Video', filesN: n => enCount(n, 'file'), topicsN: n => enCount(n, 'topic'), best: 'Best', notTaken: 'Not taken yet', content: 'Content', loading: 'Loading…', noContent: 'No content in this course yet.',
   files: 'Files', recordings: 'Your group recordings', watch: 'Watch', pdf: 'PDF', close: 'Close', videoNA: 'This video is not available yet.',
   quizzes: 'Quizzes', start: 'Start', retake: 'Try again', bestOf: (b, n) => `Best ${b} · ${n} attempt${n === 1 ? '' : 's'}`, questionsN: n => enCount(n, 'question'),
   minutes: n => `${n} min`, submit: 'Submit answers', back: 'Back', unanswered: n => `${enCount(n, 'question')} not answered. Submit anyway?`,
@@ -22,7 +22,7 @@ Object.assign(T.en, { reopen: 'Ask to reopen', reopenSent: 'Request sent. You ca
   stop: { device_revoked: 'This device was removed from your account.', expired_session: 'The session timed out. Open the video again.', no_access: 'This video is no longer available.',
     account_frozen: 'This course is paused on your account.', device_restricted: 'Videos cannot play on this device for security reasons.', ended: 'The video was stopped, possibly because it was opened on another device.' } });
 Object.assign(T.ar, {
-  navCourses: 'موادي', navSupport: 'الدعم', content: 'المحتوى', loading: 'جارٍ التحميل…', noContent: 'لا يوجد محتوى في هذه المادة بعد.',
+  navCourses: 'موادي', navSupport: 'الدعم', minShort: 'دقيقة', videoW: 'فيديو', filesN: n => arCount(n, 'ملف', 'ملفان', 'ملفات', 'ملفًا'), topicsN: n => arCount(n, 'موضوع', 'موضوعان', 'مواضيع', 'موضوعًا'), best: 'الأفضل', notTaken: 'لم يُحَلّ بعد', content: 'المحتوى', loading: 'جارٍ التحميل…', noContent: 'لا يوجد محتوى في هذه المادة بعد.',
   files: 'الملفات', recordings: 'تسجيلات مجموعتك', watch: 'مشاهدة', pdf: 'PDF', close: 'إغلاق', videoNA: 'هذا الفيديو غير متاح بعد.',
   quizzes: 'الاختبارات', start: 'ابدأ', retake: 'أعد المحاولة', bestOf: (b, n) => `الأفضل ${b} · ${arCount(n, 'محاولة', 'محاولتان', 'محاولات', 'محاولة', true)}`,
   questionsN: n => arCount(n, 'سؤال', 'سؤالان', 'أسئلة', 'سؤالًا'), minutes: n => arCount(n, 'دقيقة', 'دقيقتان', 'دقائق', 'دقيقة', true),
@@ -45,7 +45,7 @@ Object.assign(T.ar, { reopen: 'طلب إعادة الفتح', reopenSent: 'أُ�
 Object.assign(S, { page: 'courses', cc: {}, quiz: null, tickets: null, ticket: null, newT: false, video: null });
 const getJ = p => api(p);
 const sizeText = b => b ? (b > 1048576 ? num(b / 1048576, 1) + ' MB' : num(Math.max(1, b / 1024)) + ' KB') : '';
-const fileLink = f => `<a class="btn" href="${BASE}/api/files/${esc(f.id)}" target="_blank" rel="noopener">📄 <bdi>${esc(f.title)}</bdi> <span class="muted">${esc(sizeText(f.size))}</span></a>`;
+const fileLink = f => `<a class="btn" href="${BASE}/api/files/${esc(f.id)}" target="_blank" rel="noopener">📄 <bdi>${esc(f.title)}</bdi> <span class="muted" dir="ltr">${esc(sizeText(f.size))}</span></a>`;
 
 // ---------------------------------------------------------------- التنقل: موادي / الدعم
 const homeBase = home;
@@ -67,30 +67,40 @@ home = function () {
 };
 
 // ---------------------------------------------------------------- المحتوى جوه كل مادة
-const courseBase = course;
+// الترتيب: رأس المادة ← المحتوى ← الاختبارات ← التقدّم (اللي الطالب بيستخدمه أكتر فوق)
 course = function (c) {
   const x = t();
-  let h = courseBase(c);
+  let h = courseHead(c);
   const d = S.cc[c.id];
   if (d === undefined) { S.cc[c.id] = null; getJ('courses/' + c.id).then(r => { S.cc[c.id] = r.data || { missing: true, frozen: r.error === 'account_frozen', err: r.error }; render(); }); }
-  if (!d) return h + `<div class="card muted">${esc(x.loading)}</div>`;
-  if (d.missing) return d.frozen ? h + `<div class="card muted">${esc(errText('account_frozen'))}</div>`
-    : /^device_/.test(d.err || '') ? h + `<div class="card"><p class="err" role="alert">${esc(errText(d.err))}</p></div>` : h;
-  // كويزات التطبيق
-  if (d.quizzes.length) h += `<div class="card"><h2>${esc(x.quizzes)}</h2><div class="rows">${d.quizzes.map(z => `<div class="row"><div class="top" style="align-items:center">
-      <span><bdi>${esc(z.title)}</bdi><div class="muted">${esc(x.questionsN(z.questions))}${z.time_limit_minutes ? ' · ' + esc(x.minutes(z.time_limit_minutes)) : ''}${z.attempts ? ' · ' + esc(x.bestOf(pctText(z.best_percent), z.attempts)) : ''}</div></span>
-      <button class="${z.attempts ? '' : 'pri'}" data-a="qstart" data-v="${esc(z.id)}">${esc(z.attempts ? x.retake : x.start)}</button></div></div>`).join('')}</div></div>`;
+  if (!d) return h + `<div class="card muted">${esc(x.loading)}</div>` + courseStats(c);
+  if (d.missing) return h + (d.frozen ? `<div class="card muted">${esc(errText('account_frozen'))}</div>`
+    : /^device_/.test(d.err || '') ? `<div class="card"><p class="err" role="alert">${esc(errText(d.err))}</p></div>` : '') + courseStats(c);
   // الفصول والمواضيع والملفات
-  const topic = tp => `<div class="topic"><div><bdi>${esc(tp.title)}</bdi>${tp.duration_seconds ? ` <span class="muted">${num(Math.round(tp.duration_seconds / 60))}′</span>` : ''}</div>
-    <div class="acts">${tp.video ? `<button data-a="watch" data-v="${esc(tp.id)}">▶ ${esc(x.watch)}</button>` : ''}${tp.files.map(fileLink).join('')}</div></div>`;
+  const mins = s => s ? ` · ${num(Math.round(s / 60))} ${esc(x.minShort)}` : '';
+  const topic = tp => `<div class="topic"><span class="ti${tp.video ? '' : ' doc'}" aria-hidden="true">${tp.video ? '▶' : '📄'}</span>
+    <div class="tt"><b dir="ltr" style="text-align:start"><bdi>${esc(tp.title)}</bdi></b><span class="muted">${tp.video ? esc(x.videoW) : ''}${tp.video && tp.files.length ? ' · ' : ''}${tp.files.length ? esc(x.filesN(tp.files.length)) : ''}${mins(tp.duration_seconds)}</span></div>
+    <div class="acts">${tp.video ? `<button class="pri sm" data-a="watch" data-v="${esc(tp.id)}">▶ ${esc(x.watch)}</button>` : ''}${tp.files.map(fileLink).join('')}</div></div>`;
   const chs = d.chapters.filter(h2 => h2.topics.length || h2.files.length);
-  if (!chs.length && !d.course_files.length && !d.recordings.length) return h + `<div class="card"><h2>${esc(x.content)}</h2><div class="empty">${esc(x.noContent)}</div></div>`;
-  h += `<div class="card"><h2>${esc(x.content)}</h2>`;
-  if (d.course_files.length) h += `<div class="acts" style="margin-bottom:10px">${d.course_files.map(fileLink).join('')}</div>`;
-  h += chs.map((ch, i) => `<details ${i === 0 ? 'open' : ''}><summary><bdi>${esc(ch.title)}</bdi></summary>
-    ${ch.files.length ? `<div class="acts">${ch.files.map(fileLink).join('')}</div>` : ''}${ch.topics.map(topic).join('')}</details>`).join('');
-  if (d.recordings.length) h += `<details><summary>${esc(x.recordings)}</summary>${d.recordings.map(topic).join('')}</details>`;
-  return h + '</div>';
+  h += `<div class="sec"><h2>${esc(x.content)}</h2></div>`;
+  if (!chs.length && !d.course_files.length && !d.recordings.length) h += `<div class="card empty">${esc(x.noContent)}</div>`;
+  else {
+    if (d.course_files.length) h += `<div class="acts" style="margin-bottom:10px">${d.course_files.map(fileLink).join('')}</div>`;
+    h += chs.map((ch, i) => `<details class="ch" ${i === 0 ? 'open' : ''}><summary><span class="num" aria-hidden="true">📘</span><span style="min-width:0;flex:1"><span dir="ltr" style="display:block;text-align:start"><bdi>${esc(ch.title)}</bdi></span>
+      <span class="meta">${esc(x.topicsN(ch.topics.length))}</span></span></summary>
+      ${ch.files.length ? `<div class="acts chfiles">${ch.files.map(fileLink).join('')}</div>` : ''}${ch.topics.map(topic).join('')}</details>`).join('');
+    if (d.recordings.length) h += `<details class="ch"><summary><span class="num">🎥</span>${esc(x.recordings)}</summary>${d.recordings.map(topic).join('')}</details>`;
+  }
+  // اختبارات التطبيق
+  if (d.quizzes.length) {
+    const tone = p => p == null ? '' : p >= 75 ? 'good' : p >= 50 ? 'warn' : 'bad';
+    h += `<div class="sec"><h2>${esc(x.quizzes)}</h2></div><div class="qgrid">${d.quizzes.map(z => `<div class="qcard">
+      <b dir="ltr" style="text-align:start"><bdi>${esc(z.title)}</bdi></b>
+      <span class="muted">${esc(x.questionsN(z.questions))}${z.time_limit_minutes ? ' · ' + esc(x.minutes(z.time_limit_minutes)) : ''}</span>
+      <div class="foot">${z.attempts ? `<span class="pill ${tone(z.best_percent)}">${esc(x.best)} ${pctText(z.best_percent)}</span>` : `<span class="pill">${esc(x.notTaken)}</span>`}
+      <button class="${z.attempts ? '' : 'pri'} sm" data-a="qstart" data-v="${esc(z.id)}">${esc(z.attempts ? x.retake : x.start)}</button></div></div>`).join('')}</div>`;
+  }
+  return h + courseStats(c);
 };
 
 // ---------------------------------------------------------------- الفيديو: نافذة فوق الصفحة، والعلامة المائية فوق المشغّل
@@ -170,7 +180,7 @@ function quizView() {
       : q.type === 'essay' ? `<p class="muted" dir="auto" style="white-space:pre-wrap"><b>${esc(x.model)}:</b> ${esc(rv.correct ?? '')}</p>${rv.pending
         ? `<div class="mbox"><p>${esc(x.selfQ)}</p><button data-a="selfm" data-v="${esc(q.id)}|1">${esc(x.selfYes)}</button> <button data-a="selfm" data-v="${esc(q.id)}|0">${esc(x.selfNo)}</button></div>`
         : rv.given ? `<p class="muted">${esc(x.selfDone(rv.ok))}</p>` : ''}` : '';
-    return `<div class="card" dir="ltr" style="text-align:left"><div class="muted">${i + 1} / ${Z.questions.length}</div><p style="white-space:pre-wrap;margin:6px 0 10px">${esc(q.text)}</p>
+    return `<div class="card" dir="ltr" style="text-align:left"><div class="qnum">${i + 1} / ${Z.questions.length}</div><p style="white-space:pre-wrap;margin:6px 0 10px">${esc(q.text)}</p>
       ${q.image ? `<img src="${BASE}${esc(q.image)}" alt="" style="max-width:100%;border-radius:8px;margin-bottom:8px">` : ''}
       ${opts.map(([v, label]) => `<label class="opt${rv ? (v === rv.correct ? ' right' : v === rv.given ? ' wrong' : '') : ''}"><input type="radio" name="q${i}" data-q="${esc(q.id)}" data-v="${esc(JSON.stringify(v))}" ${Z.answers[q.id] === v ? 'checked' : ''} ${R ? 'disabled' : ''}> <span>${esc(label)}</span>${typeof v === 'number' ? oimg(v) : ''}</label>`).join('')}
       ${input}${after}
