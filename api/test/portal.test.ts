@@ -519,3 +519,42 @@ test('حذف الحساب: من التطبيق أو الموقع بيقفل ال
   assert.equal((t.rpc('student_login_get', { p_student: U(1) }) as any).erased, true);
   assert.ok((t.rpc('support_list', {}) as any).filter((x: any) => x.student_id === U(1)).every((x: any) => x.name === 'طالب محذوف'));
 });
+
+test('التسجيل الذاتي: الطلب مستني لحد موافقة الأدمن، والدخول بيقول «مستني»، وبعد الموافقة بيدخل بنفس كلمة المرور', async () => {
+  const t = setup();
+  const g = (t.rpc('group_create', { title: 'Self A', default_rate_per_hour: 100 }) as any).id;
+  const form = { full_name: '  سارة   التجريبية ', phone: '5555 1234', university: 'Qatar University', email: 'Sara@Example.com', password: 'password 123' };
+  const app = { 'x-madar-client': 'app' };
+  // ضعيف / ناقص
+  assert.equal((await t.req('a', '/api/signup', { ...form, password: 'short' })).body.error, 'weak_password');
+  assert.equal((await t.req('a', '/api/signup', { ...form, phone: '12' })).body.error, 'bad_phone');
+  assert.equal((await t.req('a', '/api/signup', { ...form, email: 'x' })).body.error, 'bad_email');
+  // الطلب (من التطبيق)
+  const r = await t.req('a', '/api/signup', form, app);
+  assert.equal(r.status, 200); assert.equal(r.body.data.status, 'pending');
+  assert.equal((await t.req('b', '/api/signup', form, app)).body.error, 'already_requested');
+  // مفيش طالب اتعمل لسه، والدخول بيقول مستني (بكلمة المرور الصح بس)
+  assert.equal(t.db.all('select * from students').length, 0);
+  assert.equal((await t.req('a', '/api/login', { email: 'sara@example.com', password: 'password 123' })).body.error, 'pending');
+  assert.equal((await t.req('a', '/api/login', { email: 'sara@example.com', password: 'wrong pass 1' })).body.error, 'bad_login');
+  // الأدمن يوافق ويحطها في مجموعة
+  const list = t.rpc('signup_list', {}) as any[];
+  assert.equal(list.length, 1); assert.equal(list[0].full_name, 'سارة التجريبية'); assert.equal(list[0].phone, '+97455551234'); assert.equal(list[0].pw_hash, undefined);
+  const sid = (t.rpc('signup_approve', { p_id: list[0].id, p_group: g }) as any).student_id;
+  assert.throws(() => t.rpc('signup_approve', { p_id: list[0].id }), /already_resolved/);
+  assert.equal(t.db.all('select * from group_members where student_id = ?', sid).length, 1);
+  const li = await t.req('a', '/api/login', { email: 'sara@example.com', password: 'password 123' });
+  assert.equal(li.status, 200);
+  assert.equal((await t.req('a', '/api/me')).body.data.student.full_name, 'سارة التجريبية');
+  assert.equal((await t.req('c', '/api/signup', form)).body.error, 'email_taken');
+  // الرفض: الدخول بيقول مرفوض، ويقدر يطلب تاني
+  const f2 = { ...form, email: 'omar@example.com' };
+  await t.req('d', '/api/signup', f2);
+  const p2 = (t.rpc('signup_list', {}) as any[]).find(x => x.status === 'pending');
+  t.rpc('signup_reject', { p_id: p2.id });
+  assert.equal((await t.req('d', '/api/login', { email: f2.email, password: f2.password })).body.error, 'signup_rejected');
+  assert.equal((await t.req('d', '/api/signup', f2)).status, 200);
+  // أكتر من 5 طلبات من نفس الـ IP في 15 دقيقة
+  for (let i = 0; i < 3; i++) await t.req('e', '/api/signup', { ...form, email: `x${i}@example.com` });
+  assert.equal((await t.req('e', '/api/signup', { ...form, email: 'late@example.com' })).body.error, 'locked');
+});

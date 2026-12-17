@@ -304,7 +304,7 @@ export class BillingDO extends DurableObject<Env> {
   }
   // صفحة الطالب: نداءات StudentAuth المسموحة بس، كل واحد transaction
   async auth(op: string, ...args: unknown[]) {
-    const OPS = ['lookup', 'loginFailed', 'loginOk', 'setupInfo', 'setupFinish', 'creds', 'changePassword', 'session', 'me', 'logout'];
+    const OPS = ['lookup', 'loginFailed', 'loginOk', 'setupInfo', 'setupFinish', 'creds', 'changePassword', 'session', 'me', 'logout', 'signup', 'signupCheck'];
     if (!OPS.includes(op)) return { error: 'not_found' };
     try { return { data: this.db.tx(() => (new StudentAuth(this.db, () => new Date().toISOString()) as any)[op](...args)) ?? null }; }
     catch (e) {

@@ -21,7 +21,10 @@ const T = {
     paper: 'paper', app: 'app', of: (a, b) => `${a} of ${b}`, groups: 'Groups', live: 'in class', video: 'by video', absent: 'absent',
     attLine: (l, v, a) => `${l} in class · ${v} by video · ${a} absent`,
     changePw: 'Change password', current: 'Current password', newPw: 'New password', cancel: 'Cancel', saved: 'Password changed.', delAcc: 'Delete account', delConfirm: 'Your account will be closed right away and you will not be able to sign in. Your personal data will then be deleted; payment records are kept for accounting. This cannot be undone. Delete your account?', delDone: 'Your account has been closed and your deletion request was sent.',
-    errors: { bad_login: 'Email or password is incorrect.', locked: 'Too many attempts. Try again in 15 minutes.', bad_token: 'This link is invalid or has expired. Ask for a new one.', weak_password: 'Use at least 8 characters.', mismatch: 'The passwords do not match.', network: 'Connection problem. Try again.', internal: 'Something went wrong. Try again.' },
+    noAcc: 'No account yet?', create: 'Create an account', haveAcc: 'Already have an account?', suTitle: 'Create an account', suSub: 'Your request is reviewed by Madar before you can sign in.',
+    fullName: 'Full name', phoneNo: 'Phone number', uni: 'University', uniPick: 'Choose your university', uniOther: 'Other', sendReq: 'Send request',
+    suDone: 'Request sent', suDoneText: 'Your request was received. You can sign in with this email and password once Madar approves it.', toLogin: 'Back to sign in',
+    errors: { pending: 'Your account request is waiting for approval. You can sign in once Madar approves it.', signup_rejected: 'Your account request was not approved. Contact Madar for help.', email_taken: 'This email already has an account. Sign in instead.', already_requested: 'A request with this email is already waiting for approval.', bad_name: 'Enter your full name.', bad_phone: 'Enter a valid phone number.', bad_email: 'Enter a valid email address.', bad_login: 'Email or password is incorrect.', locked: 'Too many attempts. Try again in 15 minutes.', bad_token: 'This link is invalid or has expired. Ask for a new one.', weak_password: 'Use at least 8 characters.', mismatch: 'The passwords do not match.', network: 'Connection problem. Try again.', internal: 'Something went wrong. Try again.' },
   },
   ar: {
     brand: 'مدار', other: 'English', signin: 'تسجيل الدخول', email: 'البريد الإلكتروني', password: 'كلمة المرور', signout: 'تسجيل الخروج',
@@ -36,7 +39,10 @@ const T = {
     paper: 'ورقي', app: 'في التطبيق', of: (a, b) => `${a} من ${b}`, groups: 'المجموعات', live: 'حضوريًا', video: 'بالفيديو', absent: 'غياب',
     attLine: (l, v, a) => `${arCount(l, 'حصة', 'حصتان', 'حصص', 'حصة', true)} حضوريًا · ${arCount(v, 'حصة', 'حصتان', 'حصص', 'حصة', true)} بالفيديو · ${arCount(a, 'غياب', 'غيابان', 'غيابات', 'غيابًا')}`,
     changePw: 'تغيير كلمة المرور', current: 'كلمة المرور الحالية', newPw: 'كلمة المرور الجديدة', cancel: 'إلغاء', saved: 'تم تغيير كلمة المرور.', delAcc: 'حذف الحساب', delConfirm: 'سيُغلق حسابك فورًا ولن يمكنك تسجيل الدخول، ثم تُحذف بياناتك الشخصية، وتبقى سجلات الدفع لأغراض المحاسبة. لا يمكن التراجع عن ذلك. هل تريد حذف حسابك؟', delDone: 'أُغلق حسابك وأُرسل طلب الحذف.',
-    errors: { bad_login: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.', locked: 'محاولات كثيرة. يُرجى المحاولة بعد 15 دقيقة.', bad_token: 'هذا الرابط غير صالح أو انتهت صلاحيته. يُرجى طلب رابط جديد.', weak_password: 'يُرجى استخدام ثمانية أحرف على الأقل.', mismatch: 'كلمتا المرور غير متطابقتين.', network: 'تعذّر الاتصال. يُرجى المحاولة مرة أخرى.', internal: 'حدث خطأ. يُرجى المحاولة مرة أخرى.' },
+    noAcc: 'ليس لديك حساب؟', create: 'إنشاء حساب', haveAcc: 'لديك حساب؟', suTitle: 'إنشاء حساب', suSub: 'يراجع فريق مدار طلبك قبل أن تتمكن من تسجيل الدخول.',
+    fullName: 'الاسم الكامل', phoneNo: 'رقم الهاتف', uni: 'الجامعة', uniPick: 'اختر جامعتك', uniOther: 'أخرى', sendReq: 'إرسال الطلب',
+    suDone: 'أُرسل الطلب', suDoneText: 'استلمنا طلبك. يمكنك تسجيل الدخول بهذا البريد الإلكتروني وكلمة المرور بعد موافقة مدار.', toLogin: 'العودة إلى تسجيل الدخول',
+    errors: { pending: 'طلب حسابك بانتظار الموافقة. يمكنك تسجيل الدخول بعد موافقة مدار.', signup_rejected: 'لم تتم الموافقة على طلب حسابك. يُرجى التواصل مع مدار.', email_taken: 'هذا البريد الإلكتروني له حساب بالفعل. يُرجى تسجيل الدخول.', already_requested: 'يوجد طلب بهذا البريد الإلكتروني بانتظار الموافقة.', bad_name: 'يُرجى كتابة الاسم الكامل.', bad_phone: 'يُرجى كتابة رقم هاتف صحيح.', bad_email: 'يُرجى كتابة بريد إلكتروني صحيح.', bad_login: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.', locked: 'محاولات كثيرة. يُرجى المحاولة بعد 15 دقيقة.', bad_token: 'هذا الرابط غير صالح أو انتهت صلاحيته. يُرجى طلب رابط جديد.', weak_password: 'يُرجى استخدام ثمانية أحرف على الأقل.', mismatch: 'كلمتا المرور غير متطابقتين.', network: 'تعذّر الاتصال. يُرجى المحاولة مرة أخرى.', internal: 'حدث خطأ. يُرجى المحاولة مرة أخرى.' },
   },
 };
 const t = () => T[LANG];
@@ -45,6 +51,7 @@ const num = (x, d = 0) => Number(x ?? 0).toLocaleString(LANG === 'ar' ? 'ar-QA-u
 const pctText = x => x == null ? '—' : num(x, 1) + (LANG === 'ar' ? '٪' : '%');
 const dateText = s => s ? new Date(s).toLocaleDateString(LANG === 'ar' ? 'ar-QA-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
+const UNIS = ['Doha University', 'Qatar University', 'Lusail University', 'LJMU', 'Northumbria University', 'University of Sheffield', 'Other'];
 const S = { view: 'loading', me: null, tab: 0, setup: null, token: '', err: '', pw: false, note: '' };
 
 async function api(path, body) {
@@ -86,8 +93,29 @@ function render() {
       <label for="em">${esc(x.email)}</label><input id="em" type="email" autocomplete="username" required dir="ltr">
       <label for="pw">${esc(x.password)}</label><input id="pw" type="password" autocomplete="current-password" required>
       <div class="err" role="alert">${esc(S.err)}</div>
-      <button class="pri" style="width:100%;margin-top:6px">${esc(x.signin)}</button></form></div>`;
+      <button class="pri" style="width:100%;margin-top:6px">${esc(x.signin)}</button>
+      <p class="muted" style="text-align:center;margin:14px 0 0">${esc(x.noAcc)} <button type="button" class="link" data-a="signup">${esc(x.create)}</button></p></form></div>`;
     $('#f').onsubmit = onLogin;
+    return;
+  }
+  if (S.view === 'signupDone') {
+    app.innerHTML = `<div class="auth"><div class="card"><h2>${esc(x.suDone)}</h2><p>${esc(x.suDoneText)}</p>
+      <button class="pri" data-a="tologin" style="width:100%">${esc(x.toLogin)}</button></div></div>`;
+    return;
+  }
+  if (S.view === 'signup') {
+    app.innerHTML = `<div class="auth"><div class="hero"><h1>${esc(x.suTitle)}</h1><p>${esc(x.suSub)}</p></div><form class="card" id="f">
+      <label for="fn">${esc(x.fullName)}</label><input id="fn" autocomplete="name" maxlength="120" required>
+      <label for="ph">${esc(x.phoneNo)}</label><input id="ph" type="tel" autocomplete="tel" dir="ltr" maxlength="20" placeholder="+974 5555 1234" required>
+      <label for="un">${esc(x.uni)}</label><select id="un" required><option value="">${esc(x.uniPick)}</option>${UNIS.map(u => `<option value="${esc(u)}">${esc(u === 'Other' ? x.uniOther : u)}</option>`).join('')}</select>
+      <label for="em">${esc(x.email)}</label><input id="em" type="email" autocomplete="email" dir="ltr" required>
+      <label for="p1">${esc(x.password)}</label><input id="p1" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+      <label for="p2">${esc(x.confirm)}</label><input id="p2" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+      <p class="muted">${esc(x.setHint)}</p>
+      <div class="err" role="alert">${esc(S.err)}</div>
+      <button class="pri" style="width:100%;margin-top:6px">${esc(x.sendReq)}</button>
+      <p class="muted" style="text-align:center;margin:14px 0 0">${esc(x.haveAcc)} <button type="button" class="link" data-a="tologin">${esc(x.signin)}</button></p></form></div>`;
+    $('#f').onsubmit = onSignup;
     return;
   }
   app.innerHTML = home();
@@ -219,6 +247,8 @@ document.addEventListener('click', async e => {
     if (r.error) { alert(errText(r.error)); return; }
     alert(t().delDone); S.me = null; S.view = 'login'; S.err = ''; render();
   }
+  if (a === 'signup') { S.view = 'signup'; S.err = ''; render(); window.scrollTo(0, 0); }
+  if (a === 'tologin') { S.view = 'login'; S.err = ''; render(); }
   if (a === 'signout') { await api('logout', {}); S.me = null; S.view = 'login'; S.err = ''; render(); }
 });
 
@@ -230,6 +260,16 @@ async function onLogin(e) {
   const r = await api('login', { email: f.querySelector('#em').value, password: f.querySelector('#pw').value });
   if (r.error) return showErr(f, r.error);
   await loadMe();
+}
+async function onSignup(e) {
+  e.preventDefault();
+  const f = e.target, v = id => f.querySelector(id).value, p1 = v('#p1');
+  if (p1.length < 8) return showErr(f, 'weak_password');
+  if (p1 !== v('#p2')) return showErr(f, 'mismatch');
+  f.querySelector('button.pri').disabled = true; f.querySelector('.err').textContent = '';
+  const r = await api('signup', { full_name: v('#fn'), phone: v('#ph'), university: v('#un'), email: v('#em'), password: p1 });
+  if (r.error) return showErr(f, r.error);
+  S.view = 'signupDone'; S.err = ''; render(); window.scrollTo(0, 0);
 }
 async function onSetup(e) {
   e.preventDefault();

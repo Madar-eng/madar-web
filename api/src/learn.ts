@@ -73,7 +73,7 @@ export async function learn(req: Request, env: Env, url: URL, base: string, secu
     return json({ data: await (stub as any).publicSettings() }, 200, { 'cache-control': 'public, max-age=300' });
   }
   const KNOWN_GET = /^\/api\/(courses(\/[0-9a-f-]{36})?|support(\/[0-9a-f-]{36})?|quizzes\/[0-9a-f-]{36}|files\/[0-9a-f-]{36}|qbank\/[0-9a-f-]{36}\/[0-9a-f]{64}\.(png|jpg|jpeg|webp))$/;
-  const KNOWN_POST = /^\/api\/(login|setup-info|setup|logout|password|support(\/[0-9a-f-]{36}\/reply)?|quizzes\/[0-9a-f-]{36}\/submit|self-mark|video|device|device\/state|events|playback\/heartbeat|playback\/end|reopen|account\/delete|app\/[a-z_]{3,40})$/;
+  const KNOWN_POST = /^\/api\/(login|signup|setup-info|setup|logout|password|support(\/[0-9a-f-]{36}\/reply)?|quizzes\/[0-9a-f-]{36}\/submit|self-mark|video|device|device\/state|events|playback\/heartbeat|playback\/end|reopen|account\/delete|app\/[a-z_]{3,40})$/;
   if (req.method === 'GET') {
     if (!KNOWN_GET.test(path)) return json({ error: 'not_found' }, 404);
     if (!sessionHash) return json({ error: 'signed_out' }, 401);
@@ -121,11 +121,22 @@ export async function learn(req: Request, env: Env, url: URL, base: string, secu
     if (r.data?.locked) return json({ error: 'locked' }, 429);
     const c = r.data;
     const got = await pbkdf2(pw, c?.salt ?? DUMMY_SALT, c?.iter ?? PW_ITER);
+    if (!c) {   // مفيش حساب: لو فيه طلب تسجيل بنفس الإيميل وكلمة المرور، نقول له حالته
+      const p = (await auth('signupCheck', email)).data;
+      if (p && same(await pbkdf2(pw, p.salt, p.iter), p.hash)) return json({ error: p.status === 'pending' ? 'pending' : 'signup_rejected' }, 403);
+    }
     if (!c || !same(got, c.hash)) { await auth('loginFailed', email, ip); return json({ error: 'bad_login' }, 401); }
     const s = await newSession();
     const ok = await auth('loginOk', email, c.student_id, s.hash);
     if (ok.error) return json({ error: ok.error }, 500);
     return signedIn(s.tok);
+  }
+  if (path === '/api/signup') {
+    if (!okPw(b.password)) return json({ error: 'weak_password' }, 400);
+    const salt = randomHex(16);
+    const r = await auth('signup', { full_name: b.full_name, phone: b.phone, university: b.university, email: b.email }, { hash: await pbkdf2(b.password, salt), salt, iter: PW_ITER }, ip);
+    if (r.error) return json({ error: r.error }, r.error === 'locked' ? 429 : 400);
+    return json({ data: { status: 'pending' } });
   }
   if (path === '/api/setup-info') {
     const r = typeof b.token === 'string' && /^[0-9a-f]{64}$/.test(b.token) ? await auth('setupInfo', await sha256hex(b.token)) : { data: null };

@@ -541,6 +541,25 @@ create table if not exists reopen_requests (
   resolved_at text
 );
 create index if not exists reopen_status_idx on reopen_requests(status, created_at);
+-- التسجيل الذاتي (قرار أحمد 17 ديسمبر): الطالب بيطلب حساب، والحساب مش بيتعمل غير لما الأدمن يوافق.
+-- كلمة المرور hash بس (زي student_logins)، وبتتنقل للحساب عند الموافقة.
+create table if not exists signup_requests (
+  id text primary key,
+  full_name text not null,
+  phone text not null,
+  university text,
+  email text not null check (length(email) between 3 and 254 and email = lower(email)),
+  pw_hash text not null,
+  pw_salt text not null,
+  pw_iter integer not null,
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  student_id text references students(id),
+  created_at text not null,
+  resolved_by text,
+  resolved_at text
+);
+create index if not exists signup_status_idx on signup_requests(status, created_at);
+create unique index if not exists signup_pending_email on signup_requests(email) where status = 'pending';
 create table if not exists audit_log (
   seq integer primary key autoincrement,
   at text not null,

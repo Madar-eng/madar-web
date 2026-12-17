@@ -3,7 +3,7 @@
 // - كلمة المرور PBKDF2-SHA256 (100,000 مرة) بتتحسب في الـ Worker، والقاعدة بتشوف الـ hash بس. التوكنات (الرابط والجلسة) متخزّنة كـ SHA-256 بس.
 // - 5 محاولات غلط لنفس الإيميل في 15 دقيقة = قفل 15 دقيقة، و30 لنفس الـ IP = نفس الكلام.
 // - شاشة الطالب: كل مادة لوحدها (الحضور والكويزات والأخطاء بالفصل)، من غير فلوس ولا أسعار.
-import { BillingError, type Db } from './billing.ts';
+import { BillingError, normalizePhone, type Db } from './billing.ts';
 
 const fail = (code: string): never => { throw new BillingError(code); };
 const isUuid = (s: unknown) => typeof s === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
@@ -11,7 +11,7 @@ const isHash = (s: unknown) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s)
 export const normEmail = (s: unknown) => String(s ?? '').trim().toLowerCase();
 export const okEmail = (e: string) => e.length <= 254 && /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/.test(e);
 export const PW_ITER = 100_000;
-const SETUP_DAYS = 7, SESSION_DAYS = 30, WINDOW_MIN = 15, EMAIL_FAILS = 5, IP_FAILS = 30;
+const SETUP_DAYS = 7, SESSION_DAYS = 30, WINDOW_MIN = 15, EMAIL_FAILS = 5, IP_FAILS = 30, SIGNUPS_PER_IP = 5;
 
 export class StudentAuth {
   private db: Db; private nowIso: () => string;
@@ -74,6 +74,67 @@ export class StudentAuth {
     this.db.run("update students set full_name = 'طالب محذوف', phone = null, university = null, notes = null, user_id = null where id = ?", id);
     this.db.run("update support_tickets set name = 'طالب محذوف', contact = null where student_id = ?", id);
     return null;
+  }
+
+  // ---------------------------------------------------------------- التسجيل الذاتي: طلبات الأدمن
+  signup_list() {
+    return this.db.all(`select id, full_name, phone, university, email, status, student_id, created_at, resolved_by, resolved_at from signup_requests
+      where status = 'pending' or resolved_at > ? order by status = 'pending' desc, created_at desc`, this.later(-30 * 864e5));
+  }
+  // الموافقة: بيتعمل الطالب وحساب الدخول بكلمة المرور اللي اختارها، ويتضاف لمجموعة لو اتحددت
+  signup_approve(a: { p_id: string; p_group?: string | null }, actor: string) {
+    const r = isUuid(a.p_id) && this.one('select * from signup_requests where id = ?', a.p_id);
+    if (!r) fail('not_found');
+    if (r.status !== 'pending') fail('already_resolved');
+    if (this.one('select 1 x from student_logins where email = ?', r.email)) fail('email_taken');
+    const g = a.p_group ? this.one('select id, delivery from class_groups where id = ?', a.p_group) : null;
+    if (a.p_group && !g) fail('group_not_found');
+    const id = crypto.randomUUID(), now = this.nowIso();
+    this.db.run('insert into students (id, full_name, phone, university, notes, is_active, created_at) values (?, ?, ?, ?, ?, 1, ?)',
+      id, r.full_name, r.phone, r.university, 'تسجيل ذاتي', now);
+    this.db.run('insert into student_logins (student_id, email, pw_hash, pw_salt, pw_iter, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?)',
+      id, r.email, r.pw_hash, r.pw_salt, r.pw_iter, now, now);
+    if (g) this.db.run('insert into group_members (group_id, student_id, attend_mode, left_on) values (?, ?, ?, null)', g.id, id, g.delivery === 'video_only' ? 'video' : 'live');
+    this.db.run("update signup_requests set status = 'approved', student_id = ?, resolved_by = ?, resolved_at = ? where id = ?", id, actor, now, r.id);
+    this.db.run('insert into audit_log (at, actor, action, data) values (?, ?, ?, ?)', now, actor, 'signup_approve', JSON.stringify({ request: r.id, student: id, group: g?.id ?? null }));
+    return { student_id: id };
+  }
+  signup_reject(a: { p_id: string }, actor: string) {
+    const r = isUuid(a.p_id) && this.one('select id, status from signup_requests where id = ?', a.p_id);
+    if (!r) fail('not_found');
+    if (r.status !== 'pending') fail('already_resolved');
+    const now = this.nowIso();
+    this.db.run("update signup_requests set status = 'rejected', resolved_by = ?, resolved_at = ? where id = ?", actor, now, r.id);
+    this.db.run('insert into audit_log (at, actor, action, data) values (?, ?, ?, ?)', now, actor, 'signup_reject', JSON.stringify({ request: r.id }));
+    return null;
+  }
+
+  // ---------------------------------------------------------------- التسجيل الذاتي: الطالب (من الـ Worker)
+  // 5 طلبات لنفس الـ IP في 15 دقيقة. الإيميل المستخدم أو اللي ليه طلب مستني بيرفض.
+  signup(v: any, pw: { hash: string; salt: string; iter: number }, ip: string) {
+    if (this.throttled('s:' + ip)) fail('locked');
+    this.bump('s:' + ip, SIGNUPS_PER_IP);
+    const name = String(v?.full_name ?? '').trim().replace(/\s+/g, ' ');
+    if ([...name].length < 3 || [...name].length > 120) fail('bad_name');
+    const phone = normalizePhone(v?.phone);
+    if (!phone || !/^\+[1-9][0-9]{7,14}$/.test(phone)) fail('bad_phone');
+    const uni = String(v?.university ?? '').trim() || null;
+    if (uni && [...uni].length > 120) fail('bad_university');
+    const email = normEmail(v?.email);
+    if (!okEmail(email)) fail('bad_email');
+    if (!/^[0-9a-f]{64}$/.test(pw.hash) || !/^[0-9a-f]{32}$/.test(pw.salt) || pw.iter !== PW_ITER) fail('bad_password');
+    if (this.one('select 1 x from student_logins where email = ?', email)) fail('email_taken');
+    if (this.one("select 1 x from signup_requests where email = ? and status = 'pending'", email)) fail('already_requested');
+    const id = crypto.randomUUID(), now = this.nowIso();
+    this.db.run('insert into signup_requests (id, full_name, phone, university, email, pw_hash, pw_salt, pw_iter, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      id, name, phone, uni, email, pw.hash, pw.salt, pw.iter, now);
+    this.db.run('insert into audit_log (at, actor, action, data) values (?, ?, ?, ?)', now, 'signup', 'signup_request', JSON.stringify({ request: id }));
+    return null;
+  }
+  // للدخول: لو مفيش حساب، بنشوف لو فيه طلب بالإيميل ده (آخر واحد)، عشان الطالب يعرف إنه مستني الموافقة
+  signupCheck(email: string) {
+    const r = this.one("select status, pw_hash, pw_salt, pw_iter from signup_requests where email = ? and status <> 'approved' order by created_at desc limit 1", normEmail(email));
+    return r ? { status: r.status, hash: r.pw_hash, salt: r.pw_salt, iter: r.pw_iter } : null;
   }
 
   // ---------------------------------------------------------------- الطالب (من الـ Worker، من غير الأدمن)
