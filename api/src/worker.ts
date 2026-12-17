@@ -159,7 +159,14 @@ export default {
         if (!(await env.FILES.head(key))) await env.FILES.put(key, bytes, { httpMetadata: { contentType: `image/${m[1]}` } });
         keys[name] = key;
       }
-      const qs = doc.questions.map((q: any) => ({ ...q, image_key: q.image ? keys[q.image] ?? null : null }));
+      // الاختيار ممكن يبقى نص أو {text, image}، والشرح ممكن يبقى له صورة (explain_image)
+      const k = (name: unknown) => name ? keys[String(name)] ?? null : null;
+      const qs = doc.questions.map((q: any) => {
+        const opts = Array.isArray(q.options) ? q.options : null;
+        return { ...q, image_key: k(q.image), explain_image_key: k(q.explain_image),
+          options: opts ? opts.map((o: any) => o && typeof o === 'object' ? String(o.text ?? '') : o) : q.options,
+          option_image_keys: opts && opts.some((o: any) => o && typeof o === 'object' && o.image) ? opts.map((o: any) => o && typeof o === 'object' ? k(o.image) : null) : null };
+      });
       return json(await stub.rpc(email, 'qbank_import', { p_course: course, p_questions: qs }));
     }
     // نسخ محتوى التطبيق الحالي (staging بس): ملف أو صورة من R2 بتاع التطبيق لـ R2 هنا، واحد في كل طلب
@@ -303,7 +310,7 @@ export class BillingDO extends DurableObject<Env> {
   }
   // صفحة الطالب بعد الدخول: الجلسة بتحدد الطالب، والعملية من القايمة دي بس
   async portal(sessionHash: string, op: string, ...args: unknown[]) {
-    const OPS = ['courses', 'course_get', 'course_ok', 'file_key', 'video', 'quiz_get', 'quiz_submit', 'tickets', 'ticket_get', 'ticket_create', 'ticket_reply',
+    const OPS = ['courses', 'course_get', 'course_ok', 'file_key', 'video', 'quiz_get', 'quiz_submit', 'self_mark', 'tickets', 'ticket_get', 'ticket_create', 'ticket_reply',
       'device_bind', 'device_state', 'log_event', 'playback_heartbeat', 'playback_end', 'reopen_request'];
     if (!OPS.includes(op)) return { error: 'not_found' };
     const now = () => new Date().toISOString();

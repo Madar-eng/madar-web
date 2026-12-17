@@ -65,7 +65,7 @@ export async function learn(req: Request, env: Env, url: URL, base: string, secu
     return json({ data: await (stub as any).publicSettings() }, 200, { 'cache-control': 'public, max-age=300' });
   }
   const KNOWN_GET = /^\/api\/(courses(\/[0-9a-f-]{36})?|support(\/[0-9a-f-]{36})?|quizzes\/[0-9a-f-]{36}|files\/[0-9a-f-]{36}|qbank\/[0-9a-f-]{36}\/[0-9a-f]{64}\.(png|jpg|jpeg|webp))$/;
-  const KNOWN_POST = /^\/api\/(login|setup-info|setup|logout|password|support(\/[0-9a-f-]{36}\/reply)?|quizzes\/[0-9a-f-]{36}\/submit|video|device|device\/state|events|playback\/heartbeat|playback\/end|reopen|app\/[a-z_]{3,40})$/;
+  const KNOWN_POST = /^\/api\/(login|setup-info|setup|logout|password|support(\/[0-9a-f-]{36}\/reply)?|quizzes\/[0-9a-f-]{36}\/submit|self-mark|video|device|device\/state|events|playback\/heartbeat|playback\/end|reopen|app\/[a-z_]{3,40})$/;
   if (req.method === 'GET') {
     if (!KNOWN_GET.test(path)) return json({ error: 'not_found' }, 404);
     if (!sessionHash) return json({ error: 'signed_out' }, 401);
@@ -163,6 +163,7 @@ export async function learn(req: Request, env: Env, url: URL, base: string, secu
   if (path === '/api/support') return out(await portal('ticket_create', { category: b.category, subject: b.subject, body: b.body }));
   let m = /^\/api\/support\/([0-9a-f-]{36})\/reply$/.exec(path);
   if (m) return out(await portal('ticket_reply', m[1], b.body));
+  if (path === '/api/self-mark') return out(await portal('self_mark', b.attempt, b.question, b.ok));
   m = /^\/api\/quizzes\/([0-9a-f-]{36})\/submit$/.exec(path);
   if (m) return out(await portal('quiz_submit', m[1], b.answers));
   // الفيديو: YouTube بيرجع الكود والعلامة المائية، وVdoCipher محتاج OTP (لو المفتاح مش موجود = video_unavailable)

@@ -6,7 +6,7 @@ Object.assign(T.en, {
   files: 'Files', recordings: 'Your group recordings', watch: 'Watch', pdf: 'PDF', close: 'Close', videoNA: 'This video is not available yet.',
   quizzes: 'Quizzes', start: 'Start', retake: 'Try again', bestOf: (b, n) => `Best ${b} · ${n} attempt${n === 1 ? '' : 's'}`, questionsN: n => enCount(n, 'question'),
   minutes: n => `${n} min`, submit: 'Submit answers', back: 'Back', unanswered: n => `${enCount(n, 'question')} not answered. Submit anyway?`,
-  yourScore: 'Your score', correctAns: 'Correct answer', yourAns: 'Your answer', none: 'No answer', trueW: 'True', falseW: 'False', why: 'Explanation',
+  yourScore: 'Your score', correctAns: 'Correct answer', yourAns: 'Your answer', none: 'No answer', trueW: 'True', falseW: 'False', why: 'Explanation', numHint: 'Your answer (number)', within: p => `Accepted within ±${p}%`, textHint: 'Write your answer', model: 'Model answer', selfQ: 'Compare with the model answer. Was yours correct?', selfYes: 'Yes, correct', selfNo: 'No', selfDone: v => v ? 'You marked it correct.' : 'You marked it incorrect.',
   support: 'Support', newTicket: 'New request', category: 'Topic', subject: 'Subject', message: 'Message', send: 'Send', reply: 'Reply',
   noTickets: 'No requests yet. Write to us if something is not working.', staff: 'Madar support', you: 'You', newReply: 'New reply',
   status: { open: 'Open', in_progress: 'In progress', resolved: 'Resolved' },
@@ -26,7 +26,7 @@ Object.assign(T.ar, {
   quizzes: 'الاختبارات', start: 'ابدأ', retake: 'أعد المحاولة', bestOf: (b, n) => `الأفضل ${b} · ${arCount(n, 'محاولة', 'محاولتان', 'محاولات', 'محاولة', true)}`,
   questionsN: n => arCount(n, 'سؤال', 'سؤالان', 'أسئلة', 'سؤالًا'), minutes: n => arCount(n, 'دقيقة', 'دقيقتان', 'دقائق', 'دقيقة', true),
   submit: 'إرسال الإجابات', back: 'رجوع', unanswered: n => `${arCount(n, 'سؤال', 'سؤالان', 'أسئلة', 'سؤالًا')} بلا إجابة. هل تريد الإرسال؟`,
-  yourScore: 'نتيجتك', correctAns: 'الإجابة الصحيحة', yourAns: 'إجابتك', none: 'بلا إجابة', trueW: 'صح', falseW: 'خطأ', why: 'الشرح',
+  yourScore: 'نتيجتك', correctAns: 'الإجابة الصحيحة', yourAns: 'إجابتك', none: 'بلا إجابة', trueW: 'صح', falseW: 'خطأ', why: 'الشرح', numHint: 'إجابتك (رقم)', within: p => `تُقبل الإجابة في حدود ±${p}٪`, textHint: 'اكتب إجابتك', model: 'الإجابة النموذجية', selfQ: 'قارن إجابتك بالإجابة النموذجية. هل كانت صحيحة؟', selfYes: 'نعم، صحيحة', selfNo: 'لا', selfDone: v => v ? 'قيّمت إجابتك بأنها صحيحة.' : 'قيّمت إجابتك بأنها غير صحيحة.',
   support: 'الدعم', newTicket: 'طلب جديد', category: 'الموضوع', subject: 'العنوان', message: 'الرسالة', send: 'إرسال', reply: 'رد',
   noTickets: 'لا توجد طلبات بعد. راسلنا إذا واجهتك مشكلة.', staff: 'دعم مدار', you: 'أنت', newReply: 'رد جديد',
   status: { open: 'مفتوح', in_progress: 'قيد المتابعة', resolved: 'محلول' },
@@ -145,18 +145,38 @@ function quizView() {
     <div class="k">${esc(x.yourScore)}: ${esc(x.of(num(R.score, 2), num(R.total, 2)))} · <span class="${R.passed ? 'ok' : 'no'}">${esc(R.passed ? x.pass : x.fail)}</span></div></div></div>`;
   h += Z.questions.map((q, i) => {
     const rv = R?.review.find(v => v.id === q.id);
-    const opts = q.type === 'tf' ? [[true, x.trueW], [false, x.falseW]] : (q.options || []).map((o, k) => [k, o]);
+    const opts = q.type === 'tf' ? [[true, x.trueW], [false, x.falseW]] : q.type === 'mcq' ? (q.options || []).map((o, k) => [k, o]) : [];
+    const oimg = k => q.option_images?.[k] ? `<img src="${BASE}${esc(q.option_images[k])}" alt="" style="display:block;max-width:100%;max-height:220px;border-radius:6px;margin:4px 0">` : '';
+    const own = Z.answers[q.id] ?? '';
+    // الرقمي والمكتوب: خانة إدخال، وبعد التسليم الإجابة النموذجية (والمكتوب: الطالب بيقيّم نفسه)
+    const input = q.type === 'numeric'
+      ? `<input inputmode="decimal" data-qt="${esc(q.id)}" value="${esc(own)}" placeholder="${esc(x.numHint)}" ${R ? 'disabled' : ''} style="max-width:220px"> ${q.unit ? `<span>${esc(q.unit)}</span>` : ''}`
+      : q.type === 'essay' ? `<textarea data-qt="${esc(q.id)}" rows="${q.length === 'long' ? 8 : 3}" maxlength="8000" placeholder="${esc(x.textHint)}" ${R ? 'disabled' : ''} style="width:100%">${esc(own)}</textarea>` : '';
+    const after = !rv ? '' : q.type === 'numeric'
+      ? `<p class="muted" dir="auto">${rv.ok ? '' : `${esc(x.yourAns)}: ${esc(rv.given ?? x.none)} · `}${esc(x.correctAns)}: ${esc(rv.correct)} ${esc(rv.unit || '')} · ${esc(x.within(rv.tolerance))}</p>`
+      : q.type === 'essay' ? `<p class="muted" dir="auto" style="white-space:pre-wrap"><b>${esc(x.model)}:</b> ${esc(rv.correct ?? '')}</p>${rv.pending
+        ? `<div class="mbox"><p>${esc(x.selfQ)}</p><button data-a="selfm" data-v="${esc(q.id)}|1">${esc(x.selfYes)}</button> <button data-a="selfm" data-v="${esc(q.id)}|0">${esc(x.selfNo)}</button></div>`
+        : rv.given ? `<p class="muted">${esc(x.selfDone(rv.ok))}</p>` : ''}` : '';
     return `<div class="card" dir="ltr" style="text-align:left"><div class="muted">${i + 1} / ${Z.questions.length}</div><p style="white-space:pre-wrap;margin:6px 0 10px">${esc(q.text)}</p>
       ${q.image ? `<img src="${BASE}${esc(q.image)}" alt="" style="max-width:100%;border-radius:8px;margin-bottom:8px">` : ''}
-      ${opts.map(([v, label]) => `<label class="opt${rv ? (v === rv.correct ? ' right' : v === rv.given ? ' wrong' : '') : ''}"><input type="radio" name="q${i}" data-q="${esc(q.id)}" data-v="${esc(JSON.stringify(v))}" ${Z.answers[q.id] === v ? 'checked' : ''} ${R ? 'disabled' : ''}> <span>${esc(label)}</span></label>`).join('')}
-      ${rv && !rv.ok ? `<p class="muted" dir="auto">${esc(x.yourAns)}: ${esc(optText(q, rv.given))} · ${esc(x.correctAns)}: ${esc(optText(q, rv.correct))}</p>` : ''}
-      ${rv && rv.explain ? `<p class="muted" dir="auto"><b>${esc(x.why)}:</b> ${esc(rv.explain)}</p>` : ''}</div>`;
+      ${opts.map(([v, label]) => `<label class="opt${rv ? (v === rv.correct ? ' right' : v === rv.given ? ' wrong' : '') : ''}"><input type="radio" name="q${i}" data-q="${esc(q.id)}" data-v="${esc(JSON.stringify(v))}" ${Z.answers[q.id] === v ? 'checked' : ''} ${R ? 'disabled' : ''}> <span>${esc(label)}</span>${typeof v === 'number' ? oimg(v) : ''}</label>`).join('')}
+      ${input}${after}
+      ${rv && !rv.ok && (q.type === 'mcq' || q.type === 'tf') ? `<p class="muted" dir="auto">${esc(x.yourAns)}: ${esc(optText(q, rv.given))} · ${esc(x.correctAns)}: ${esc(optText(q, rv.correct))}</p>` : ''}
+      ${rv && rv.explain ? `<p class="muted" dir="auto"><b>${esc(x.why)}:</b> ${esc(rv.explain)}</p>` : ''}
+      ${rv && rv.explain_image ? `<img src="${BASE}${esc(rv.explain_image)}" alt="" style="max-width:100%;border-radius:8px">` : ''}</div>`;
   }).join('');
   return h + (R ? `<button data-a="qback">${esc(x.back)}</button>` : `<div class="err" role="alert"></div><button class="pri" data-a="qsubmit">${esc(x.submit)}</button>`);
 }
 document.addEventListener('change', e => {
   const i = e.target.closest('input[data-q]');
   if (i && S.quiz && !S.quiz.result) S.quiz.answers[i.dataset.q] = JSON.parse(i.dataset.v);
+});
+document.addEventListener('input', e => {
+  const i = e.target.closest('[data-qt]');
+  if (!i || !S.quiz || S.quiz.result) return;
+  const q = S.quiz.questions.find(z => z.id === i.dataset.qt), v = i.value.trim();
+  if (!v) delete S.quiz.answers[q.id];
+  else S.quiz.answers[q.id] = q.type === 'numeric' ? (Number.isFinite(Number(v.replace(',', '.'))) ? Number(v.replace(',', '.')) : v) : i.value;
 });
 
 // ---------------------------------------------------------------- الدعم
@@ -229,6 +249,15 @@ document.addEventListener('click', async e => {
     Z.result = r.data; delete S.cc[Object.keys(S.cc).find(k => S.cc[k]?.quizzes?.some(z => z.id === Z.quiz.id))];
     render(); window.scrollTo(0, 0);
     api('me').then(m => { if (m.data) S.me = m.data; });
+  }
+  if (a === 'selfm') {
+    const [qid, yes] = v.split('|'), R = S.quiz.result;
+    b.disabled = true;
+    const r = await api('self-mark', { attempt: R.attempt_id, question: qid, ok: yes === '1' });
+    if (r.error) { b.disabled = false; return; }
+    Object.assign(R, { score: r.data.score, percent: r.data.percent, passed: r.data.passed });
+    Object.assign(R.review.find(z => z.id === qid), { pending: false, ok: yes === '1' });
+    render();
   }
   if (a === 'tnew') { S.newT = !S.newT; render(); }
   if (a === 'topen') openTicket(v);

@@ -256,6 +256,15 @@ create table if not exists qbank_questions (
   deleted_at text
 );
 create index if not exists qbank_course_idx on qbank_questions(course_id, chapter_no);
+-- إضافات السؤال (17 ديسمبر): الفرق المسموح للرقمي (٪، الافتراضي 5)، وطول الإجابة المكتوبة (short/long)، وصورة الشرح، وصور الاختيارات.
+-- جدول جنب البنك عشان الأعمدة القديمة ما تتغيرش (مفيش ALTER). الكويز بيوصلها بـ bank_id.
+create table if not exists qbank_meta (
+  bank_id text primary key references qbank_questions(id),
+  tolerance real check (tolerance is null or (tolerance >= 0 and tolerance <= 100)),
+  length text check (length is null or length in ('short', 'long')),
+  explain_image text,
+  option_images text
+);
 create table if not exists quizzes (
   id text primary key,
   course_id text not null references courses(id),

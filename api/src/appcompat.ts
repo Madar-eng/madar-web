@@ -20,15 +20,15 @@ export function appQuestion(q: any): { options: string[]; correct: number } | nu
   return null;
 }
 const topicOf = (q: any) => (q.chapter_no ? `Chapter ${q.chapter_no}` : null);
-const img = (q: any, explain: boolean) => explain
-  ? { has_image: !!q.image_key, image_alt: null, has_explain_image: false, explain_image_alt: null }
+const img = (q: any, explain: boolean, explainImage = false) => explain
+  ? { has_image: !!q.image_key, image_alt: null, has_explain_image: explainImage, explain_image_alt: null }
   : { has_image: !!q.image_key, image_alt: null };
 
 export const COMPAT_OPS = [
   'get_home', 'get_course_outline', 'get_weak_topics', 'get_my_mistakes', 'get_review_today', 'answer_review',
   'start_quiz', 'save_quiz_progress', 'submit_attempt', 'get_attempt_review', 'save_progress', 'get_app_config',
   'get_watermark_info', 'needs_terms', 'accept_terms', 'my_active_freezes', 'open_ticket', 'reply_ticket', 'mark_ticket_seen',
-  'update_my_phone', 'phone_available', 'question_image_key',
+  'update_my_phone', 'phone_available', 'question_image_key', 'self_mark_answer',
   // قراية الجداول اللي التطبيق كان بيقراها مباشرة
   't_courses', 't_lessons', 't_lesson', 't_lesson_files', 't_file', 't_progress', 't_quizzes', 't_quiz', 't_attempts', 't_profile',
   't_tickets', 't_ticket', 't_messages', 't_notes', 'notes_add', 'notes_update', 'notes_delete', 't_faq', 't_announcements', 't_meetings',
@@ -178,7 +178,8 @@ export class AppCompat extends Portal {
       attempt_id: at.id, quiz_id: at.quiz_id, resumed, expires_at: at.expires_at,
       remaining_seconds: at.expires_at ? Math.max(0, Math.round((Date.parse(at.expires_at) - Date.parse(this.nowIso())) / 1000)) : null,
       draft: j(at.draft) ?? {},
-      questions: s.map(e => ({ id: e.id, question_text: e.text, options: e.options, points: e.points, topic: e.topic, ...img(qrow(e.id), false) })),
+      questions: s.map(e => ({ id: e.id, type: e.type ?? 'mcq', question_text: e.text, options: e.options, option_images: e.option_images ?? [], unit: e.unit ?? null,
+        length: e.length ?? null, points: e.points, topic: e.topic, ...img(qrow(e.id), false) })),
     };
   }
   start_quiz(a: { p_quiz: string }) {
@@ -189,7 +190,8 @@ export class AppCompat extends Portal {
       if (open.expires_at && Date.parse(open.expires_at) < Date.parse(this.nowIso())) return { expired: true, result: this.finalize(open, j(open.draft) ?? {}, 'expired') };
       return this.attemptPayload(open, true);
     }
-    const qs = this.db.all('select * from quiz_questions where quiz_id = ? order by sort', z.id).map(q => ({ q, a: appQuestion(q) })).filter(x => x.a);
+    const qs = this.db.all('select * from quiz_questions where quiz_id = ? order by sort', z.id).map(q => ({ q, a: appQuestion(q) }))
+      .filter(x => x.a || x.q.type === 'numeric' || x.q.type === 'essay');
     if (!qs.length) fail('quiz_empty');
     if (z.max_attempts) {
       const used = this.one("select count(*) n from quiz_attempts where quiz_id = ? and student_id = ? and kind = 'app'", z.id, this.me).n;
@@ -198,10 +200,13 @@ export class AppCompat extends Portal {
     const shuffle = <T>(x: T[]) => { const r = [...x]; for (let i = r.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [r[i], r[k]] = [r[k], r[i]]; } return r; };
     const order = z.shuffle ? shuffle(qs) : qs;
     const snap = order.map(({ q, a: x }) => {
-      const idx = x!.options.map((_, i) => i);
+      const m = this.qmeta(q);
+      const base = { id: q.id, type: q.type, text: q.text, points: q.points, topic: topicOf(q), difficulty: q.difficulty, explanation: q.explain,
+        explanation_ar: null, explain_lesson_id: null, explain_seconds: null, unit: q.unit, length: m.length };
+      if (!x) return { ...base, options: [], option_images: [], correct_pos: null, answer: j(q.answer), tolerance: q.type === 'numeric' ? m.tolerance ?? 5 : null, order: [] };
+      const idx = x.options.map((_, i) => i);
       const pos = z.shuffle && q.type === 'mcq' ? shuffle(idx) : idx;
-      return { id: q.id, text: q.text, options: pos.map(i => x!.options[i]), correct_pos: pos.indexOf(x!.correct), points: q.points, topic: topicOf(q),
-        difficulty: q.difficulty, explanation: q.explain, explanation_ar: null, explain_lesson_id: null, explain_seconds: null, order: pos };
+      return { ...base, options: pos.map(i => x.options[i]), option_images: pos.map(i => m.option_images[i] ?? null), correct_pos: pos.indexOf(x.correct), order: pos };
     });
     const now = this.nowIso(), id = crypto.randomUUID();
     const exp = z.time_limit_minutes ? new Date(Date.parse(now) + z.time_limit_minutes * 60e3).toISOString() : null;
@@ -224,10 +229,17 @@ export class AppCompat extends Portal {
     const results = snap.map(e => {
       total += e.points;
       const v = answers?.[e.id];
+      // اختيار (رقم مكانه في الترتيب اللي اتعرض)، أو رقم للرقمي، أو نص للمكتوب
+      if (e.type === 'numeric' || e.type === 'essay') {
+        const given = v === undefined || v === null || v === '' ? null : e.type === 'numeric' ? Number(String(v).replace(',', '.')) : String(v);
+        const g = this.grade({ type: e.type, answer: JSON.stringify(e.answer), bank_id: this.one('select bank_id from quiz_questions where id = ?', e.id)?.bank_id }, given);
+        if (g.ok) score += e.points;
+        return { e, sel: null, given, ok: g.ok, pending: g.pending };
+      }
       const sel = Number.isInteger(v) ? (v as number) : null;
       const ok = sel !== null && sel === e.correct_pos;
       if (ok) score += e.points;
-      return { e, sel, ok };
+      return { e, sel, given: sel, ok, pending: false };
     });
     const percent = total ? Math.round((score / total) * 10000) / 100 : 0;
     const passed = percent >= z.pass_percent;
@@ -239,18 +251,20 @@ export class AppCompat extends Portal {
       if (!this.one('select 1 x from quiz_questions where id = ?', r.e.id)) continue;
       const q = this.one('select type from quiz_questions where id = ?', r.e.id);
       const orig = r.sel === null ? null : r.e.order?.[r.sel] ?? r.sel;
-      const response = orig === null ? null : JSON.stringify(q.type === 'tf' ? orig === 0 : orig);
+      const response = q.type === 'numeric' || q.type === 'essay' ? (r.given === null ? null : this.response(q, r.given))
+        : orig === null ? null : JSON.stringify(q.type === 'tf' ? orig === 0 : orig);
       this.db.run('insert or ignore into quiz_answers (attempt_id, question_id, course_id, student_id, points_awarded, is_correct, response) values (?, ?, ?, ?, ?, ?, ?)',
         at.id, r.e.id, z.course_id, this.me, r.ok ? r.e.points : 0, r.ok ? 1 : 0, response);
-      if (!r.ok) this.db.run(`insert into review_state (student_id, question_id, box, next_review_at, attempts, last_result, updated_at) values (?, ?, 1, ?, 0, 0, ?)
+      if (!r.ok && !r.pending && r.e.type !== 'numeric' && r.e.type !== 'essay') this.db.run(`insert into review_state (student_id, question_id, box, next_review_at, attempts, last_result, updated_at) values (?, ?, 1, ?, 0, 0, ?)
         on conflict (student_id, question_id) do update set box = 1, next_review_at = excluded.next_review_at, last_result = 0, updated_at = excluded.updated_at`, this.me, r.e.id, now, now);
     }
     this.db.run('update app_attempts set status = ?, submitted_at = ?, draft = ? where id = ?', status, now, JSON.stringify(answers ?? {}), at.id);
     this.sec.event(this.me, 'exam_submitted', { percent, status }, null, z.id);
     return {
       attempt_id: at.id, score, total_points: total, percent, passed, status,
-      results: results.map(r => ({ id: r.e.id, selected: r.sel, correct_option: r.e.correct_pos, is_correct: r.ok, explanation: r.e.explanation,
-        explanation_ar: null, explain_lesson_id: null, explain_seconds: null })),
+      results: results.map(r => ({ id: r.e.id, type: r.e.type ?? 'mcq', selected: r.sel, given: r.given, correct_option: r.e.correct_pos, answer: r.e.answer ?? null,
+        unit: r.e.unit ?? null, tolerance: r.e.tolerance ?? null, is_correct: r.ok, pending: r.pending, explanation: r.e.explanation,
+        explanation_ar: null, explain_lesson_id: null, explain_seconds: null, explain_image: this.qmeta({ bank_id: this.one('select bank_id from quiz_questions where id = ?', r.e.id)?.bank_id }).explain_image })),
     };
   }
   save_quiz_progress(a: { p_attempt: string; p_answers: Record<string, unknown>; p_background_delta?: number }) {
@@ -272,6 +286,10 @@ export class AppCompat extends Portal {
     if (at.expires_at && Date.parse(at.expires_at) + 30e3 < Date.parse(this.nowIso())) return this.finalize(at, j(at.draft) ?? {}, 'expired');
     return this.finalize(at, a.p_answers && typeof a.p_answers === 'object' ? a.p_answers : {}, 'submitted');
   }
+  // المكتوب: الطالب بيقيّم نفسه بعد ما يشوف الإجابة النموذجية
+  self_mark_answer(a: { p_attempt: string; p_question: string; p_correct: boolean }) {
+    return this.self_mark(a?.p_attempt, a?.p_question, a?.p_correct === true);
+  }
   get_attempt_review(a: { p_attempt: string }) {
     const at = this.myAttempt(a?.p_attempt);
     if (at.status === 'in_progress') fail('attempt_unavailable');
@@ -280,9 +298,12 @@ export class AppCompat extends Portal {
     return {
       attempt_id: at.id, percent: t.percent, passed: !!t.passed, status: at.status,
       questions: (j(at.snapshot) as any[]).map(e => ({
-        id: e.id, question_text: e.text, options: e.options, selected: Number.isInteger(d[e.id]) ? d[e.id] : null, correct_option: e.correct_pos,
+        id: e.id, type: e.type ?? 'mcq', question_text: e.text, options: e.options, option_images: e.option_images ?? [], unit: e.unit ?? null,
+        given: e.type === 'numeric' || e.type === 'essay' ? d[e.id] ?? null : undefined, answer: e.answer ?? null, tolerance: e.tolerance ?? null,
+        self_mark: e.type === 'essay' ? (j(this.one('select response from quiz_answers where attempt_id = ? and question_id = ?', at.id, e.id)?.response)?.m ?? null) : undefined,
+        selected: Number.isInteger(d[e.id]) ? d[e.id] : null, correct_option: e.correct_pos,
         explanation: e.explanation, explanation_ar: null, topic: e.topic, explain_lesson_id: null, explain_seconds: null,
-        ...img(this.one('select image_key from quiz_questions where id = ?', e.id) ?? {}, true),
+        ...(() => { const r = this.one('select image_key, bank_id from quiz_questions where id = ?', e.id) ?? {}; return img(r, true, !!this.qmeta(r).explain_image); })(),
       })),
     };
   }
@@ -396,8 +417,18 @@ export class AppCompat extends Portal {
   phone_available() { return true; }
   question_image_key(a: { question: string; which: string }) {
     const q = this.one('select * from quiz_questions where id = ?', String(a?.question ?? ''));
-    if (!q || !this.quizOk(q.quiz_id) || a.which !== 'q' || !q.image_key) fail('not_found');
-    return q.image_key as string;
+    if (!q || !this.quizOk(q.quiz_id)) fail('not_found');
+    if (a.which === 'q') return q.image_key ? q.image_key as string : fail('not_found');
+    const m = q.bank_id ? this.one('select * from qbank_meta where bank_id = ?', q.bank_id) : null;
+    // صورة الشرح بعد ما يسلّم محاولة بس (زي question_image في 013)
+    if (a.which === 'explain') {
+      if (!this.one("select 1 x from app_attempts where quiz_id = ? and student_id = ? and status <> 'in_progress'", q.quiz_id, this.me)
+        && !this.one('select 1 x from quiz_attempts where quiz_id = ? and student_id = ?', q.quiz_id, this.me)) fail('not_submitted');
+      return m?.explain_image ? m.explain_image as string : fail('not_found');
+    }
+    const o = /^opt([0-9]{1,2})$/.exec(String(a.which ?? ''));
+    const k = o ? (j(m?.option_images) ?? [])[Number(o[1])] : null;
+    return k ? k as string : fail('not_found');
   }
 
   // ---------------------------------------------------------------- الدعم (بنفس أعمدة support_tickets القديمة)

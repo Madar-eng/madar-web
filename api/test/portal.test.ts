@@ -377,3 +377,61 @@ test('التطبيق بشاشاته القديمة على Cloudflare: الرئي
   assert.equal(await call('mark_ticket_seen', { p_ticket: tk }), true);
   assert.equal((await call('t_profile')).account_status, 'active');
 });
+
+test('الرقمي بفرق مسموح (5٪ افتراضي، وفرق السؤال بيغلب)، والمكتوب بتقييم الطالب لنفسه، والصور في الاختيارات والشرح', async () => {
+  const t = setup(), w = world(t);
+  const img = (c: string) => `qbank/${w.aech}/${c.repeat(64)}.png`;
+  const r: any = t.rpc('qbank_import', { p_course: w.aech, p_questions: [
+    { id: 'n5', type: 'numeric', text: 'g?', answer: 9.81, unit: 'm/s2', points: 2 },
+    { id: 'n2', type: 'numeric', text: 'rho?', answer: 1000, tolerance: 2, points: 1 },
+    { id: 's1', type: 'short', text: 'Define viscosity', answer: 'Resistance to flow', points: 3 },
+    { id: 'l1', type: 'long', text: 'Derive Bernoulli', answer: 'From energy...', points: 5 },
+    { id: 'm1', type: 'mcq', text: 'Pick', options: ['a', 'b'], answer: 1, option_image_keys: [img('a'), null], explain_image_key: img('b'), explain: 'see' },
+  ] });
+  assert.equal(r.added, 5);
+  assert.equal(t.fails('qbank_import', { p_course: w.aech, p_questions: [{ id: 'x', type: 'numeric', text: 'x', answer: 1, tolerance: 150 }] }, 'bad_tolerance'), true);
+  assert.equal(t.fails('qbank_import', { p_course: w.aech, p_questions: [{ id: 'y', type: 'numeric', text: 'x', answer: 'abc' }] }, 'bad_question'), true);
+  const bank: any = t.rpc('qbank_list', { p_course: w.aech });
+  const by = (id: string) => bank.questions.find((q: any) => q.id === id);
+  assert.equal(by('s1').type, 'essay'); assert.equal(by('l1').length, 'long'); assert.equal(by('n2').tolerance, 2); assert.equal(by('n5').tolerance, null);
+  assert.equal(by('m1').option_images[0], '/api/' + img('a'));
+  const z = (t.rpc('quiz_save', { p_course: w.aech, p_title: 'Mixed', p_kind: 'app', p_questions: ['n5', 'n2', 's1', 'm1'], p_published: true }) as any).id;
+  await t.signIn('s1', U(1), 's1@example.com');
+  // الويب
+  const g = (await t.req('s1', `/api/quizzes/${z}`)).body.data;
+  const q = (txt: string) => g.questions.find((x: any) => x.text === txt);
+  assert.equal(q('g?').unit, 'm/s2'); assert.equal(q('Define viscosity').length, 'short'); assert.equal(q('Pick').option_images[0], '/api/' + img('a'));
+  assert.ok(!JSON.stringify(g).includes('Resistance to flow') && !JSON.stringify(g).includes('9.81'), 'الإجابات مش ظاهرة');
+  // 9.81 ± 5٪ = 9.32..10.30 ← 10.2 صح. 1000 ± 2٪ ← 1030 غلط
+  const res = (await t.req('s1', `/api/quizzes/${z}/submit`, { answers: { [q('g?').id]: 10.2, [q('rho?').id]: 1030, [q('Define viscosity').id]: 'Fluid friction', [q('Pick').id]: 1 } })).body.data;
+  assert.deepEqual(res.review.map((x: any) => [x.ok, x.pending]), [[true, false], [false, false], [false, true], [true, false]]);
+  assert.equal(res.score, 3); assert.equal(res.total, 7);
+  assert.equal(res.review[2].correct, 'Resistance to flow', 'الإجابة النموذجية بعد التسليم');
+  assert.equal(res.review[3].explain_image, '/api/' + img('b'));
+  let m = (await t.req('s1', '/api/self-mark', { attempt: res.attempt_id, question: q('Define viscosity').id, ok: true })).body.data;
+  assert.equal(m.score, 6); assert.equal(m.percent, 85.7);
+  assert.equal((await t.req('s1', '/api/self-mark', { attempt: res.attempt_id, question: q('Define viscosity').id, ok: false })).body.error, 'already_marked');
+  assert.equal((await t.req('s1', '/api/self-mark', { attempt: res.attempt_id, question: q('g?').id, ok: true })).status, 404, 'غير المكتوب');
+  // التطبيق
+  const tok = randomHex(32);
+  t.rpc('student_login_invite', { p_student: U(2), p_email: 's2@example.com', p_setup_hash: await sha256hex(tok) });
+  const H = { 'x-madar-client': 'app' };
+  const A = { ...H, authorization: `Bearer ${(await t.req('app', '/api/setup', { token: tok, password: 'password 123' }, H)).body.data.token}` };
+  const call = async (name: string, p: any = {}) => { const x = await t.req('app', `/api/app/${name}`, p, A); return x.status === 200 ? x.body.data : { __error: x.body.error }; };
+  const st = await call('start_quiz', { p_quiz: z });
+  const aq = (txt: string) => st.questions.find((x: any) => x.question_text === txt);
+  assert.equal(aq('g?').type, 'numeric'); assert.equal(aq('Define viscosity').type, 'essay');
+  assert.ok(!JSON.stringify(st).includes('9.81'), 'من غير الإجابة');
+  assert.equal((await call('question_image_key', { question: aq('Pick').id, which: 'explain' })).__error, 'not_submitted');
+  const pick = aq('Pick'), right = pick.options.indexOf('b');
+  const fin = await call('submit_attempt', { p_attempt: st.attempt_id, p_answers: { [aq('g?').id]: 9.5, [aq('rho?').id]: '1015', [aq('Define viscosity').id]: 'idk', [pick.id]: right } });
+  assert.deepEqual(fin.results.map((x: any) => [x.type, x.is_correct, x.pending]), st.questions.map((x: any) => [x.type,
+    x.question_text !== 'Define viscosity', x.question_text === 'Define viscosity']));
+  assert.equal(fin.score, 4);
+  m = await call('self_mark_answer', { p_attempt: st.attempt_id, p_question: aq('Define viscosity').id, p_correct: false });
+  assert.equal(m.score, 4);
+  const rv = await call('get_attempt_review', { p_attempt: st.attempt_id });
+  assert.equal(rv.questions.find((x: any) => x.type === 'essay').self_mark, false);
+  assert.equal(await call('question_image_key', { question: pick.id, which: 'explain' }), img('b'));
+  assert.equal(await call('question_image_key', { question: pick.id, which: 'opt0' }), img('a'));
+});

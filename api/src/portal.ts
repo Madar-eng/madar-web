@@ -6,6 +6,7 @@
 import { BillingError, type Db } from './billing.ts';
 import { SETTING_DEFAULTS } from './appdata.ts';
 import { Security } from './security.ts';
+import { numericOk } from './quiz.ts';
 
 const fail = (code: string): never => { throw new BillingError(code); };
 const isUuid = (s: unknown) => typeof s === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
@@ -150,29 +151,71 @@ export class Portal {
     if (!z || !this.myCourses().includes(z.course_id) || (z.group_id && !this.myGroups().includes(z.group_id))) fail('not_found');
     return z;
   }
+  // إضافات السؤال (qbank_meta بـ bank_id): الفرق المسموح، وطول الإجابة المكتوبة، وصورة الشرح، وصور الاختيارات
+  protected qmeta(q: any) {
+    const m = q?.bank_id ? this.one('select * from qbank_meta where bank_id = ?', q.bank_id) : null;
+    const url = (k: unknown) => (k ? '/api/' + k : null);
+    return { tolerance: m?.tolerance ?? null, length: m?.length ?? (q?.type === 'essay' ? 'short' : null), explain_image: url(m?.explain_image),
+      option_images: ((j(m?.option_images) ?? []) as unknown[]).map(url) };
+  }
   quiz_get(id: string) {
     const z = this.quiz(id);
     return {
       quiz: { id: z.id, title: z.title, time_limit_minutes: z.time_limit_minutes, pass_percent: z.pass_percent },
-      questions: this.db.all('select id, type, points, text, options, image_key from quiz_questions where quiz_id = ? order by sort', z.id)
-        .map(q => ({ id: q.id, type: q.type, points: q.points, text: q.text, options: j(q.options), image: q.image_key ? '/api/' + q.image_key : null })),
+      questions: this.db.all('select id, bank_id, type, points, text, options, unit, image_key from quiz_questions where quiz_id = ? order by sort', z.id)
+        .map(q => { const m = this.qmeta(q); return { id: q.id, type: q.type, points: q.points, text: q.text, options: j(q.options), unit: q.unit,
+          length: m.length, option_images: m.option_images, image: q.image_key ? '/api/' + q.image_key : null }; }),
     };
   }
-  // answers: {question_id: رقم الاختيار | true/false}. بيرجّع الدرجة والصح والغلط والشرح.
+  // التصحيح: اختيار (رقم)، وصح وغلط (true/false)، ورقمي (في حدود الفرق المسموح، الافتراضي 5٪)، والمكتوب بيستنى تقييم الطالب لنفسه
+  protected grade(q: any, given: unknown): { ok: boolean; pending: boolean } {
+    if (given === undefined || given === null || given === '') return { ok: false, pending: false };
+    const right = j(q.answer);
+    if (q.type === 'tf') return { ok: given === right, pending: false };
+    if (q.type === 'numeric') return { ok: numericOk(given, right, this.qmeta(q).tolerance), pending: false };
+    if (q.type === 'essay') return { ok: false, pending: typeof given === 'string' && given.trim() !== '' };
+    return { ok: Number.isInteger(given) && given === right, pending: false };
+  }
+  protected response(q: any, given: unknown) {
+    return JSON.stringify(q.type === 'essay' ? { t: String(given).slice(0, 8000), m: null } : given);
+  }
+  // بعد تقييم الطالب لنفسه: الدرجة والنسبة والنجاح بيتحسبوا من الإجابات تاني
+  protected rescore(attempt: string) {
+    const t = this.one('select * from quiz_attempts where id = ?', attempt);
+    const z = this.one('select pass_percent from quizzes where id = ?', t.quiz_id);
+    const score = this.one('select coalesce(sum(points_awarded), 0) s from quiz_answers where attempt_id = ?', attempt).s;
+    const percent = t.total_points ? Math.round((score / t.total_points) * 1000) / 10 : 0;
+    this.db.run('update quiz_attempts set score = ?, percent = ?, passed = ? where id = ?', score, percent, percent >= z.pass_percent ? 1 : 0, attempt);
+    return { score, total: t.total_points, percent, passed: percent >= z.pass_percent };
+  }
+  // الطالب بيقارن إجابته المكتوبة بالنموذجية ويقول صح ولا غلط (مرة واحدة لكل سؤال)
+  self_mark(attempt: unknown, question: unknown, ok: unknown) {
+    const t = isUuid(attempt) && this.one('select * from quiz_attempts where id = ? and student_id = ?', attempt, this.me);
+    if (!t) fail('not_found');
+    const w = isUuid(question) && this.one('select w.*, q.type, q.points from quiz_answers w join quiz_questions q on q.id = w.question_id where w.attempt_id = ? and w.question_id = ?', t.id, question);
+    if (!w || w.type !== 'essay') fail('not_found');
+    const r = j(w.response);
+    if (!r || r.m !== null) fail('already_marked');
+    const yes = ok === true;
+    this.db.run('update quiz_answers set response = ?, is_correct = ?, points_awarded = ? where attempt_id = ? and question_id = ?',
+      JSON.stringify({ t: r.t, m: yes }), yes ? 1 : 0, yes ? w.points : 0, t.id, w.question_id);
+    return this.rescore(t.id);
+  }
+  // answers: {question_id: رقم الاختيار | true/false | رقم | نص}. بيرجّع الدرجة والصح والغلط والشرح.
   quiz_submit(id: string, answers: Record<string, unknown>) {
     const z = this.quiz(id);
     if (!answers || typeof answers !== 'object' || Array.isArray(answers)) fail('bad_answers');
     const recent = this.one('select count(*) n from quiz_attempts where student_id = ? and quiz_id = ? and submitted_at > ?', this.me, z.id,
       new Date(Date.parse(this.nowIso()) - 864e5).toISOString()).n;
     if (recent >= 20) fail('too_many');
-    const qs = this.db.all('select id, type, points, options, answer, explain, chapter_no from quiz_questions where quiz_id = ? order by sort', z.id);
+    const qs = this.db.all('select id, bank_id, type, points, options, answer, unit, explain, chapter_no from quiz_questions where quiz_id = ? order by sort', z.id);
     let score = 0, total = 0;
     const graded = qs.map(q => {
       total += q.points;
-      const right = j(q.answer), given = answers[q.id];
-      const ok = given !== undefined && given !== null && (q.type === 'tf' ? given === right : Number.isInteger(given) && given === right);
-      if (ok) score += q.points;
-      return { q, given: given === undefined ? null : given, ok, right };
+      const given = answers[q.id];
+      const g = this.grade(q, given);
+      if (g.ok) score += q.points;
+      return { q, given: given === undefined || given === '' ? null : given, ok: g.ok, pending: g.pending, right: j(q.answer) };
     });
     const percent = total ? Math.round((score / total) * 1000) / 10 : 0;
     const group = z.group_id ?? this.one(`select m.group_id from group_members m join class_groups g on g.id = m.group_id
@@ -181,10 +224,11 @@ export class Portal {
     this.db.run(`insert into quiz_attempts (id, quiz_id, course_id, student_id, group_id, kind, score, total_points, percent, passed, submitted_at, entered_by)
       values (?, ?, ?, ?, ?, 'app', ?, ?, ?, ?, ?, ?)`, tid, z.id, z.course_id, this.me, group, score, total, percent, percent >= z.pass_percent ? 1 : 0, now, 'student');
     for (const g of graded) if (g.given !== null) this.db.run(`insert into quiz_answers (attempt_id, question_id, course_id, student_id, points_awarded, is_correct, response)
-      values (?, ?, ?, ?, ?, ?, ?)`, tid, g.q.id, z.course_id, this.me, g.ok ? g.q.points : 0, g.ok ? 1 : 0, JSON.stringify(g.given));
+      values (?, ?, ?, ?, ?, ?, ?)`, tid, g.q.id, z.course_id, this.me, g.ok ? g.q.points : 0, g.ok ? 1 : 0, this.response(g.q, g.given));
     return {
-      score, total, percent, passed: percent >= z.pass_percent,
-      review: graded.map(g => ({ id: g.q.id, given: g.given, correct: g.right, ok: g.ok, explain: g.q.explain })),
+      attempt_id: tid, score, total, percent, passed: percent >= z.pass_percent,
+      review: graded.map(g => { const m = this.qmeta(g.q); return { id: g.q.id, type: g.q.type, given: g.given, correct: g.right, unit: g.q.unit, ok: g.ok, pending: g.pending,
+        tolerance: g.q.type === 'numeric' ? m.tolerance ?? 5 : undefined, explain: g.q.explain, explain_image: m.explain_image }; }),
     };
   }
 

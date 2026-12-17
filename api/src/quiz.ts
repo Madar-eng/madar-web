@@ -9,7 +9,16 @@ import { BillingError, type Db } from './billing.ts';
 const fail = (code: string): never => { throw new BillingError(code); };
 const isUuid = (s: unknown) => typeof s === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
 const TYPES = ['mcq', 'tf', 'numeric', 'essay'];
-const APP_TYPES = ['mcq', 'tf'];
+const APP_TYPES = ['mcq', 'tf', 'numeric', 'essay'];
+export const DEFAULT_TOLERANCE = 5;   // قرار أحمد 17 ديسمبر: ±5٪ للرقمي، ولو السؤال جاي بفرق خاص بيه هو اللي بيتطبق
+// الرقمي صح لو الفرق عن الإجابة في حدود الـ ٪ (الإجابة صفر = لازم صفر تقريبًا)
+export function numericOk(given: unknown, answer: unknown, tolerance: number | null | undefined) {
+  const g = typeof given === 'number' ? given : typeof given === 'string' && given.trim() !== '' ? Number(given.replace(',', '.')) : NaN;
+  const a = Number(answer);
+  if (!Number.isFinite(g) || !Number.isFinite(a)) return false;
+  const tol = (tolerance ?? DEFAULT_TOLERANCE) / 100;
+  return Math.abs(g - a) <= (a === 0 ? 1e-9 : Math.abs(a) * tol + 1e-12);
+}
 export const normCode = (s: unknown) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const txt = (s: unknown, max: number, code: string, required = true): string | null => {
   const t = String(s ?? '').trim();
@@ -26,6 +35,11 @@ export class Quiz {
   private course(id: unknown) { const c = isUuid(id) && this.one('select * from courses where id = ? and deleted_at is null', id); if (!c) fail('not_found'); return c; }
   private quiz(id: unknown) { const q = isUuid(id) && this.one('select * from quizzes where id = ? and deleted_at is null', id); if (!q) fail('not_found'); return q; }
   private img(key: unknown) { return key ? '/api/' + key : null; }
+  // إضافات السؤال للعرض في اللوحة
+  meta(bankId: unknown) {
+    const m = bankId ? this.one('select * from qbank_meta where bank_id = ?', bankId) : null;
+    return { tolerance: m?.tolerance ?? null, length: m?.length ?? null, explain_image: this.img(m?.explain_image), option_images: (j(m?.option_images) ?? []).map((k: string) => this.img(k)) };
+  }
 
   // المادة بكودها (AECH 2142 = AECH2142)، للاستيراد من الماك
   course_by_code(code: unknown) {
@@ -46,9 +60,19 @@ export class Quiz {
     for (const q of a.p_questions) {
       const id = txt(q?.id, 200, 'bad_question')!;
       if (!/^[A-Za-z0-9._-]+$/.test(id)) fail('bad_question');
-      const type = String(q.type ?? '');
+      // short وlong = إجابة مكتوبة (essay) بطول مختلف
+      const raw = String(q.type ?? '');
+      const type = raw === 'short' || raw === 'long' ? 'essay' : raw;
       if (!TYPES.includes(type)) fail('bad_question_type');
+      const length = type === 'essay' ? (raw === 'long' || q.length === 'long' ? 'long' : 'short') : null;
       const text = txt(q.text, 8000, 'bad_question')!;
+      if (type === 'numeric' && !(typeof q.answer === 'number' && Number.isFinite(q.answer))) fail('bad_question');
+      const tol = q.tolerance == null || q.tolerance === '' ? null : Number(q.tolerance);
+      if (tol != null && !(Number.isFinite(tol) && tol >= 0 && tol <= 100)) fail('bad_tolerance');
+      if (type === 'essay' && q.answer != null && (typeof q.answer !== 'string' || q.answer.length > 8000)) fail('bad_question');
+      const okKey = (k: unknown) => k == null || new RegExp(`^qbank/${c.id}/[0-9a-f]{64}\\.(png|jpe?g|webp)$`).test(String(k));
+      const optImgs = Array.isArray(q.option_image_keys) ? q.option_image_keys.map((k: unknown) => k ?? null) : null;
+      if (!okKey(q.explain_image_key) || (optImgs && !optImgs.every(okKey))) fail('bad_key');
       const options = Array.isArray(q.options) && q.options.length ? q.options.map((o: unknown) => String(o)) : null;
       if (type === 'mcq' && (!options || options.length < 2 || !Number.isInteger(q.answer) || q.answer < 0 || q.answer >= options.length)) fail('bad_question');
       if (type === 'tf' && typeof q.answer !== 'boolean') fail('bad_question');
@@ -67,6 +91,12 @@ export class Quiz {
         id, c.id, chapter, type, diff, points, text, options ? JSON.stringify(options) : null, JSON.stringify(q.answer ?? null),
         q.unit ? String(q.unit).slice(0, 40) : null, q.explain ? String(q.explain).slice(0, 8000) : null,
         q.source ? JSON.stringify(q.source) : null, key, now);
+      const hasMeta = tol != null || length || q.explain_image_key || optImgs?.some((k: unknown) => k);
+      if (hasMeta) this.db.run(`insert into qbank_meta (bank_id, tolerance, length, explain_image, option_images) values (?, ?, ?, ?, ?)
+          on conflict (bank_id) do update set tolerance = excluded.tolerance, length = excluded.length,
+            explain_image = coalesce(excluded.explain_image, qbank_meta.explain_image), option_images = coalesce(excluded.option_images, qbank_meta.option_images)`,
+        id, type === 'numeric' ? tol : null, length, q.explain_image_key ?? null, optImgs?.some((k: unknown) => k) ? JSON.stringify(optImgs) : null);
+      else this.db.run('delete from qbank_meta where bank_id = ?', id);
       other ? updated++ : added++;
     }
     return { added, updated, total: this.one('select count(*) n from qbank_questions where course_id = ? and deleted_at is null', c.id).n };
@@ -77,7 +107,7 @@ export class Quiz {
     const c = this.course(a.p_course);
     const questions = this.db.all(`select id, chapter_no, type, difficulty, points, text, options, answer, unit, explain, source, image_key
       from qbank_questions where course_id = ? and deleted_at is null order by chapter_no, id`, c.id)
-      .map(q => ({ ...q, options: j(q.options), answer: j(q.answer), source: j(q.source), image: this.img(q.image_key) }));
+      .map(q => ({ ...q, options: j(q.options), answer: j(q.answer), source: j(q.source), image: this.img(q.image_key), ...this.meta(q.id) }));
     const used: Record<string, string[]> = {};
     for (const r of this.db.all(`select distinct z.group_id, qq.bank_id from quiz_questions qq join quizzes z on z.id = qq.quiz_id
         where z.course_id = ? and z.deleted_at is null and z.group_id is not null and qq.bank_id is not null`, c.id))

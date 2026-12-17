@@ -32,7 +32,9 @@ test('بنك الأسئلة والكويزات بالمادة', () => {
   rpc('group_set_course', { p_group: g, p_course: aech });
   for (const n of [1, 2]) { rpc('student_create', { id: U(n), full_name: `S${n}` }); rpc('member_upsert', { group_id: g, student_id: U(n) }); }
 
-  ok(fails('quiz_save', { p_course: aech, p_title: 'App 1', p_kind: 'app', p_questions: ['a-1', 'a-3'] }, 'bad_question_type'), 'كويز التطبيق اختيار وصح وغلط بس');
+  const mixed = (rpc('quiz_save', { p_course: aech, p_title: 'App 1', p_kind: 'app', p_questions: ['a-1', 'a-3'] }) as any).id;
+  ok(!!mixed, 'كويز التطبيق بياخد كل الأنواع (17 ديسمبر)');
+  rpc('quiz_delete', { p_id: mixed });
   const app = (rpc('quiz_save', { p_course: aech, p_title: 'Quiz 1', p_kind: 'app', p_questions: ['a-1', 'a-2'], p_published: true }) as any).id;
   const paper = (rpc('quiz_save', { p_course: aech, p_group: g, p_title: 'Paper 1', p_kind: 'paper', p_questions: ['a-3', 'a-5', 'a-1'] }) as any).id;
   ok(fails('quiz_save', { p_course: aech, p_group: g, p_title: 'Paper 2', p_kind: 'paper', p_questions: ['a-5', 'a-6'] }, 'question_used'), 'السؤال ما يتكررش لنفس المجموعة');
